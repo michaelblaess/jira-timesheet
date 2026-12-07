@@ -13,7 +13,27 @@ from textual.widgets import Static
 
 from jira_timesheet.i18n import format_number, t
 from jira_timesheet.models.timesheet import Timesheet, TimesheetDay
+from jira_timesheet.services.forecast import open_rest
 from jira_timesheet.widgets.overtime import format_delta
+
+# Pfeil vor der Wochensumme inklusive Planung. Die Kachel ist nur 9 Zeichen breit,
+# ein Wort wie "Plan" passt dort nicht neben die Zahl.
+FORECAST_ARROW = "→"
+
+# Rueckfall fuer die Planungsfarbe ohne laufende App (Tests).
+_FALLBACK_FORECAST = "cyan"
+
+
+def forecast_color(widget: Widget) -> str:
+    """Akzentfarbe des aktiven Themes für geplante Stunden.
+
+    In ``render()`` gibt es keine CSS-Variablen, deshalb kommt die Farbe aus dem
+    Theme-Objekt. Ohne App (Tests) fällt sie auf eine feste Farbe zurück.
+    """
+    try:
+        return str(widget.app.current_theme.accent or _FALLBACK_FORECAST)
+    except Exception:
+        return _FALLBACK_FORECAST
 
 
 class DayTile(Widget):
@@ -47,6 +67,10 @@ class DayTile(Widget):
     DayTile.outside {
         background: $surface-darken-2;
     }
+
+    DayTile.forecast {
+        border: dashed $accent;
+    }
     """
 
     def __init__(
@@ -59,10 +83,12 @@ class DayTile(Widget):
         hours_per_day: float = 8.0,
         jira_host: str = "",
         is_holiday: bool = False,
+        forecast_hours: float = 0.0,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self._is_holiday = is_holiday
+        self._forecast_hours = forecast_hours
         self._date = day_date
         self._day_data = day_data
         self._holiday_name = holiday_name
@@ -79,6 +105,9 @@ class DayTile(Widget):
             self.add_class("weekend")
         elif self._holiday_name:
             self.add_class("holiday")
+        elif self._forecast_hours > 0:
+            # Geplante Tage sind keine Luecke - der rote Rahmen wuerde hier taeuschen.
+            self.add_class("forecast")
         elif self._is_gap:
             self.add_class("gap")
 
@@ -114,6 +143,8 @@ class DayTile(Widget):
                 text.append(ticket_line[:20], style="dim")
                 text.append("\n")
 
+            self._append_forecast(text)
+
         elif self._holiday_name:
             text.append(f"{day_num} {weekday}", style="dim")
             text.append("\n")
@@ -121,6 +152,11 @@ class DayTile(Widget):
 
         elif self._date.weekday() >= 5:
             text.append(f"{day_num} {weekday}", style="dim")
+
+        elif self._forecast_hours > 0:
+            text.append(f"{day_num} {weekday}", style="bold")
+            text.append("\n")
+            self._append_forecast(text)
 
         elif self._is_gap:
             text.append(f"{day_num} {weekday} ", style="bold")
@@ -132,6 +168,18 @@ class DayTile(Widget):
             text.append(f"{day_num} {weekday}", style="dim")
 
         return text
+
+    def _append_forecast(self, text: Text) -> None:
+        """Hängt die geplanten Stunden in der Planungsfarbe an."""
+        if self._forecast_hours <= 0:
+            return
+        label = t("forecast.tile", hours=format_number(self._forecast_hours))
+        text.append(label, style=f"italic {forecast_color(self)}")
+
+    @property
+    def forecast_hours(self) -> float:
+        """Geplante Stunden dieses Tages (0 ohne Planung)."""
+        return self._forecast_hours
 
 
 class WeekSummaryTile(Widget):
@@ -154,10 +202,13 @@ class WeekSummaryTile(Widget):
         hours_per_day: float = 8.0,
         week_number: int = 0,
         target_hours: float | None = None,
+        forecast_hours: float = 0.0,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self._week_hours = week_hours
+        # Offener Rest der Planung, also was zu den gebuchten Stunden noch dazukommt.
+        self._forecast_hours = forecast_hours
         self._hours_per_day = hours_per_day
         self._week_number = week_number
         # Ohne Angabe gilt die volle Woche (Bestand vor dem Arbeitstage-Soll).
@@ -169,14 +220,18 @@ class WeekSummaryTile(Widget):
         if self._week_number:
             text.append(f"{t('table.col.week')} {self._week_number}\n", style="dim")
         target = self._target
+        # Mit Planung bezieht sich die Abweichung auf gebucht plus geplant.
+        projected = self._week_hours + self._forecast_hours
         if self._week_hours == 0:
             text.append(f"{format_number(0.0)}h", style="dim")
         else:
             reached = self._week_hours >= target
             text.append(f"{format_number(self._week_hours)}h", style="bold green" if reached else "bold yellow")
-            # Abweichung gedaempft wie in der Qt-Fassung, in beide Richtungen.
-            if abs(self._week_hours - target) > 0.005:
-                text.append(f"\n{format_delta(self._week_hours, target)}", style="dim")
+        if self._forecast_hours > 0:
+            text.append(f"\n{FORECAST_ARROW}{format_number(projected)}h", style=f"italic {forecast_color(self)}")
+        # Abweichung gedaempft wie in der Qt-Fassung, in beide Richtungen.
+        if projected > 0 and abs(projected - target) > 0.005:
+            text.append(f"\n{format_delta(projected, target)}", style="dim")
         return text
 
     @property
@@ -231,6 +286,8 @@ class CalendarView(VerticalScroll):
         super().__init__(**kwargs)
         self._hours_per_day = hours_per_day
         self._jira_host = jira_host
+        self._forecast: dict[date, float] = {}
+        self._last_load: tuple[Timesheet, list[tuple[date, str]] | None, set[date] | None] | None = None
 
     def compose(self) -> ComposeResult:
         """Erzeugt den Header mit Wochentagnamen."""
@@ -253,6 +310,7 @@ class CalendarView(VerticalScroll):
             holidays: Alle Feiertage des Zeitraums, auch die mit Buchung. Sie
                 zaehlen nicht ins Wochensoll.
         """
+        self._last_load = (timesheet, missing_days, holidays)
         for widget in self.query("WeekRow"):
             widget.remove()
 
@@ -270,6 +328,7 @@ class CalendarView(VerticalScroll):
             self.mount(row)
 
             week_hours = 0.0
+            week_forecast = 0.0
             # Soll nur fuer die Arbeitstage, die in diesem Monat liegen.
             week_target = sum(
                 self._hours_per_day
@@ -285,6 +344,10 @@ class CalendarView(VerticalScroll):
 
                 if not is_outside and day_data:
                     week_hours += day_data.total_hours
+                forecast_hours = 0.0 if is_outside else self._forecast.get(d, 0.0)
+                # Die Kachel zeigt den Tagesplan, die Woche zaehlt nur den offenen Rest.
+                booked_today = day_data.total_hours if day_data else 0.0
+                week_forecast += open_rest(forecast_hours, booked_today)
 
                 tile = DayTile(
                     day_date=d,
@@ -295,6 +358,7 @@ class CalendarView(VerticalScroll):
                     hours_per_day=self._hours_per_day,
                     jira_host=self._jira_host,
                     is_holiday=d in holiday_dates,
+                    forecast_hours=forecast_hours,
                 )
                 row.mount(tile)
 
@@ -304,8 +368,25 @@ class CalendarView(VerticalScroll):
                     hours_per_day=self._hours_per_day,
                     week_number=week[0].isocalendar().week,
                     target_hours=week_target,
+                    forecast_hours=week_forecast,
                 )
             )
+
+    def set_forecast(self, forecast: dict[date, float]) -> None:
+        """Setzt die Planung (leer = keine) und zeichnet den Kalender neu.
+
+        Die Planung bleibt beim nächsten ``load_timesheet`` erhalten, etwa nach
+        dem Anonymisieren oder einem Monatswechsel.
+        """
+        self._forecast = dict(forecast)
+        if self._last_load is not None:
+            timesheet, missing_days, holidays = self._last_load
+            self.load_timesheet(timesheet, missing_days=missing_days, holidays=holidays)
+
+    @property
+    def forecast(self) -> dict[date, float]:
+        """Die aktuell angezeigte Planung."""
+        return dict(self._forecast)
 
     def clear_calendar(self) -> None:
         """Leert den Kalender."""

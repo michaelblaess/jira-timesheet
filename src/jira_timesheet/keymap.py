@@ -52,6 +52,9 @@ CLASSIC: dict[str, KeyBinding] = {
     "toggle_log": KeyBinding(("l", "L")),
     "cycle_theme": KeyBinding(("t", "T")),
     "manual_entry": KeyBinding(("m", "M")),
+    # Planungsmodus: Forecast in der Monatsansicht, nichts wird gespeichert.
+    # Nicht "p" - das war bis v1.21 die zweite Export-Taste (PDF).
+    "forecast": KeyBinding(("f", "F")),
     # Loeschen bewusst auf DEL statt auf einen Buchstaben - destruktiv.
     "delete_manual": KeyBinding(("delete",)),
     # Monat-Navigation ist als Klick-Pfeile im ConfigPanel sichtbar, der
@@ -80,6 +83,7 @@ LABEL_KEYS: dict[str, str] = {
     "toggle_log": "binding.toggle_log",
     "cycle_theme": "binding.theme",
     "manual_entry": "binding.manual_entry",
+    "forecast": "binding.forecast",
     "delete_manual": "binding.delete_manual",
     "prev_month": "binding.month",
     "next_month": "binding.month",
@@ -100,6 +104,7 @@ TOOLTIP_KEYS: dict[str, str] = {
     "toggle_log": "tooltip.toggle_log",
     "cycle_theme": "tooltip.theme",
     "manual_entry": "tooltip.manual_entry",
+    "forecast": "tooltip.forecast",
     "delete_manual": "tooltip.delete_manual",
     "reload_board": "tooltip.tickets",
     "keymap_overview": "tooltip.keymap_overview",

@@ -47,6 +47,7 @@ from jira_timesheet.screens.keymap_screen import KeymapScreen
 from jira_timesheet.screens.manual_entry_screen import ManualEntryResult
 from jira_timesheet.services.anonymizer import FAKE_EMAIL, FAKE_HOST
 from jira_timesheet.services.cache_service import CacheService
+from jira_timesheet.services.forecast import ForecastPlan, build_forecast, rest_in_month
 from jira_timesheet.services.holiday_service import HolidayService
 from jira_timesheet.services.jira_client import JiraClient, JiraClientError
 from jira_timesheet.services.manual_entry_service import ManualEntry, ManualEntryService
@@ -210,6 +211,11 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
         # Screenshot-Modus zeigt das Widget eine Kopie.
         self._new_loaded = False
         self._real_new: list[BoardTicket] | None = None
+
+        # Planungsmodus: lebt nur in der Sitzung, wird nie gespeichert.
+        self._forecast_plan: ForecastPlan | None = None
+        # Letzte Planung als Vorbelegung, wenn sie per Taste ausgeschaltet wurde.
+        self._forecast_last: ForecastPlan | None = None
 
         # Beanstandungen aus der Tastenbelegung. Sie gehoeren ins Log, nicht in
         # einen Dialog - sie betreffen die Einstellungsdatei, nicht den Vorgang.
@@ -753,6 +759,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 missing_days=missing_days,
                 holidays=set(holiday_svc.get_holidays_in_range(config.date_from, config.date_to)),
             )
+            # Neue Buchungen verkleinern den Rest - die Planung neu rechnen.
+            if self._forecast_plan is not None:
+                self._apply_forecast()
             summary.update_timesheet(
                 self._timesheet,
                 target_hours=target_hours,
@@ -1375,6 +1384,116 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             return self.query_one("#timesheet-table", TimesheetTable).current_entry()
         except Exception:
             return None
+
+    # --- Planungsmodus ---------------------------------------------
+
+    def action_forecast(self) -> None:
+        """Schaltet die Planung um: ohne Planung öffnet sich der Dialog, mit Planung wird sie entfernt.
+
+        Die letzten Eingaben bleiben als Vorbelegung erhalten, ändern geht also
+        mit zweimal derselben Taste.
+        """
+        from jira_timesheet.screens.forecast_screen import ForecastScreen
+
+        if self._forecast_plan is not None:
+            self._forecast_last = self._forecast_plan
+            self._forecast_plan = None
+            self._apply_forecast()
+            self._write_log(t("log.forecast_cleared"))
+            self.notify(t("log.forecast_cleared"))
+            return
+
+        last = self._forecast_last
+        config = self.query_one("#config-panel", ConfigPanel)
+        start = max(date.today(), config.date_from)
+        if last is not None:
+            end = max(start, last.end)
+            per_day, last_day = last.hours_per_day, last.last_day_hours
+        else:
+            end = max(start, config.date_to)
+            per_day, last_day = self._settings.hours_per_day, None
+        self.push_screen(
+            ForecastScreen(start=start, end=end, hours_per_day=per_day, last_day_hours=last_day),
+            callback=self._on_forecast_chosen,
+        )
+
+    def _on_forecast_chosen(self, plan: ForecastPlan | None) -> None:
+        """Übernimmt die Planung aus dem Dialog und zeigt sie im Kalender."""
+        if plan is None:
+            return
+        self._forecast_plan = plan
+        forecast = self._apply_forecast()
+        if not forecast:
+            self._forecast_plan = None
+            self._apply_forecast()
+            self.notify(t("notify.forecast_empty"), severity="warning")
+            return
+        self._write_log(
+            t(
+                "log.forecast_set",
+                date_from=f"{plan.start:%d.%m.%Y}",
+                date_to=f"{plan.end:%d.%m.%Y}",
+                planned=format_number(sum(forecast.values())),
+            )
+        )
+        summary = self._forecast_month_summary(forecast)
+        if summary:
+            self._write_log(summary)
+            self.notify(summary)
+        with contextlib.suppress(Exception):
+            self.query_one("#view-tabs", TabbedContent).active = "tab-calendar"
+
+    def _booked_by_day(self) -> dict[date, float]:
+        """Gebuchte Stunden je Tag aus dem geladenen Monat."""
+        if self._timesheet is None:
+            return {}
+        return {day.date: day.total_hours for day in self._timesheet.days}
+
+    def _apply_forecast(self) -> dict[date, float]:
+        """Gibt den Tagesplan an Kalender, Statusleiste und Footer weiter."""
+        forecast: dict[date, float] = {}
+        if self._forecast_plan is not None:
+            forecast = build_forecast(
+                self._forecast_plan,
+                HolidayService(self._settings.federal_state).is_workday,
+                date.today(),
+            )
+        with contextlib.suppress(Exception):
+            self.query_one("#calendar-view", CalendarView).set_forecast(forecast)
+        rest: float | None = None
+        if self._forecast_plan is not None and self._timesheet is not None:
+            month = self._timesheet.date_from
+            rest = rest_in_month(forecast, self._booked_by_day(), month.year, month.month)
+        with contextlib.suppress(Exception):
+            self.query_one("#summary-panel", SummaryPanel).set_forecast(rest)
+        self._update_forecast_label()
+        return forecast
+
+    def _update_forecast_label(self) -> None:
+        """Footer-Beschriftung des Umschalters: "Forecast" oder "Forecast aus"."""
+        key = "binding.forecast_off" if self._forecast_plan is not None else "binding.forecast"
+        label = t(key)
+        for bound_key, bindings_list in self._bindings.key_to_bindings.items():
+            for i, binding in enumerate(bindings_list):
+                if binding.action == "forecast":
+                    self._bindings.key_to_bindings[bound_key][i] = dataclasses.replace(binding, description=label)
+        with contextlib.suppress(Exception):
+            self.refresh_bindings()
+
+    def _forecast_month_summary(self, forecast: dict[date, float]) -> str:
+        """Gebucht plus offener Rest für den geladenen Monat, als Logzeile."""
+        if self._timesheet is None:
+            return ""
+        month_start = self._timesheet.date_from
+        booked = round(sum(day.total_hours for day in self._timesheet.days), 2)
+        planned = rest_in_month(forecast, self._booked_by_day(), month_start.year, month_start.month)
+        return t(
+            "log.forecast_month",
+            month=f"{t(f'month.{month_start.month}')} {month_start.year}",
+            booked=format_number(booked),
+            planned=format_number(planned),
+            total=format_number(booked + planned),
+        )
 
     def _config_panel_date_from(self) -> date:
         """Startdatum des eingestellten Zeitraums, als Vorbelegung im Dialog."""
@@ -2430,6 +2549,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
         # "Details" und die manuelle Erfassung gibt es nur in der Listenansicht.
         if action in ("show_details", "manual_entry"):
             return on_list
+        # Planung braucht einen geladenen Monat und gehoert zum Stundenzettel.
+        if action == "forecast":
+            return True if self._timesheet is not None and self._active_tab() in _TIMESHEET_TABS else None
         return True
 
     def _active_tab(self) -> str:

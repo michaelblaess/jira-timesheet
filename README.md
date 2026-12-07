@@ -102,6 +102,7 @@ The interface ships with retro themes. Every view is shown below across a range 
 - **Search / filter** — Live filter by ticket ID or description (`/` to focus, history with dropdown)
 - **Resizable columns** — Drag the divider in the column header; double-click resets it, widths are persisted. Otherwise the description column fills the remaining width automatically
 - **Manual time tracking** — Record time that is not booked in Jira via a dialog (`m`), edit and delete it (`DEL`); stored in SQLite, colour-marked in the list, Excel and PDF
+- **Planning mode** - Forecast for the coming workdays in the month view (`f`), skipping weekends and holidays, only displayed and never saved
 - **Configurable export columns** — Every column can be toggled and renamed (settings tab "Columns"), including a customer column
 - **Month view** - Monthly calendar with color-coded day tiles
 - **My tickets** — All open tickets, grouped by whose turn it is: what you are working on, what waits for approval, what sits in the backlog, what should be handed back, and what Jira counts as done although work remains. With flags such as "stale", "blocked" or "pile of shame" and an idle time counted in real working days
@@ -302,6 +303,26 @@ the browser, record time for that day, edit or delete the entry. Whatever does
 not apply to the clicked row is greyed out, so the items always sit in the same
 place. It also works on a gap row (`— no entry —`) to fill in time right there.
 
+### Planning mode (forecast)
+
+`F` opens a dialog with start, end and hours per day, optionally with a
+different value for the last day. The month view then shows the daily plan for
+each workday in a dashed frame, and the week tile shows booked plus planned. The
+status bar shows the forecast hours for the month and, with an hourly rate set,
+the forecast amount net.
+
+- Weekends and public holidays of the configured federal state are skipped.
+- Days before today get no forecast, only what is booked counts there.
+- Totals only count the open rest. 0.75 h booked with an 8 h plan gives 8 h for
+  the day, not 8.75 h.
+
+`F` is a toggle: while a plan is active the footer reads "Forecast off", and the
+same key removes it. The last input stays prefilled, so press `F` twice to
+change it.
+
+Nothing is saved, neither in Jira nor in the cache. The plan lasts until the
+application is closed.
+
 ### Adjusting export columns
 
 In the settings tab **Columns** each of the eight columns (week, day, date,
@@ -469,6 +490,7 @@ has focus.
 |-----|--------|
 | TAB | Switch tab (Timesheet / Month / Year / My Tickets / My Activity / My Team / New Tickets) |
 | DEL | Delete the highlighted manual entry (with confirmation) |
+| F | Turn the forecast on and off (planning mode) |
 | A | Anonymize data |
 | R | Reset cache |
 | T | Change theme |

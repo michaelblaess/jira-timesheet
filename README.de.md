@@ -102,6 +102,7 @@ Die Oberfläche bringt Retro-Themes mit. Jede Ansicht ist unten in mehreren davo
 - **Suche / Filter** — Live-Filter nach Ticket-ID oder Beschreibung (`/` zum Fokussieren, Verlauf mit Dropdown)
 - **Spaltenbreiten ziehen** — Trennlinie im Spaltenkopf mit der Maus ziehen; Doppelklick setzt zurück, die Breiten werden gespeichert. Die Beschreibung füllt sonst automatisch die freie Breite
 - **Manuelle Zeiterfassung** — Zeiten, die nicht in Jira gebucht sind, per Dialog erfassen (`m`), bearbeiten und löschen (`ENTF`); gespeichert in SQLite, farblich markiert in Liste, Excel und PDF
+- **Planungsmodus** - Forecast für die nächsten Arbeitstage in der Monatsansicht (`f`), ohne Wochenenden und Feiertage, nur angezeigt und nie gespeichert
 - **Konfigurierbare Export-Spalten** — jede Spalte an-/abwählbar und frei benennbar (Settings-Tab "Spalten"), inklusive Kunden-Spalte
 - **Monatsansicht** - Monatskalender mit farbcodierten Tageskacheln
 - **Meine Tickets** — Alle offenen Tickets, gruppiert danach, wer gerade am Zug ist: was du selbst bearbeitest, was auf Freigabe wartet, was im Backlog liegt, was zurückzugeben ist und was Jira für fertig hält, obwohl noch Arbeit bleibt. Mit Merkmalen wie "verwaist", "blockiert" oder "Pile of Shame" und einer Liegezeit in echten Arbeitstagen
@@ -309,6 +310,26 @@ löschen. Was auf die angeklickte Zeile nicht zutrifft, ist ausgegraut - die
 Punkte sitzen also immer an derselben Stelle. Das funktioniert auch auf einer
 Lückenzeile (`— kein Eintrag —`), um dort direkt eine Zeit nachzutragen.
 
+### Planungsmodus (Forecast)
+
+`F` öffnet einen Dialog mit Start, Ende und Stunden je Tag, optional mit einem
+abweichenden Wert für den letzten Tag. Die Monatsansicht zeigt danach je
+Arbeitstag den Tagesplan in einem gestrichelten Rahmen, die Wochenkachel die
+Summe aus gebucht und geplant. In der Statusleiste stehen die Forecast-Stunden
+für den Monat und, mit hinterlegtem Stundensatz, der Forecast-Betrag netto.
+
+- Wochenenden und Feiertage des eingestellten Bundeslands werden übersprungen.
+- Tage vor heute bekommen keinen Forecast, dort zählt nur, was gebucht ist.
+- In den Summen zählt nur der offene Rest. 0,75 h gebucht bei 8 h Plan ergibt
+  8 h für den Tag, nicht 8,75 h.
+
+`F` ist ein Umschalter: Im Footer steht bei aktiver Planung "Forecast aus", und
+dieselbe Taste entfernt sie wieder. Die letzten Eingaben bleiben als
+Vorbelegung, zum Ändern also zweimal `F` drücken.
+
+Gespeichert wird nichts, weder in Jira noch im Cache. Die Planung gilt nur bis
+zum Beenden der Anwendung.
+
 ### Export-Spalten anpassen
 
 Im Settings-Tab **Spalten** hat jede der acht Spalten (KW, Tag, Datum, Ticket,
@@ -477,6 +498,7 @@ sobald eine Tabelle den Fokus hat.
 |-------|--------|
 | TAB | Tab wechseln (Stundenzettel / Monat / Jahresansicht / Meine Tickets / Meine Aktivitäten / Mein Team / Neue Tickets) |
 | ENTF | Markierten manuellen Eintrag löschen (mit Rückfrage) |
+| F | Forecast ein- und ausschalten (Planungsmodus) |
 | A | Daten anonymisieren |
 | R | Cache zurücksetzen |
 | T | Theme wechseln |

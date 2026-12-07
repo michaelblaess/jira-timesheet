@@ -33,6 +33,17 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
         # Markierung des manuellen Anteils - gleiche Einstellung wie die Tabelle.
         self._mark_manual: bool = True
         self._manual_color: str = DEFAULT_MANUAL_COLOR
+        # Planungsmodus: offener Rest im Monat, None = keine Planung aktiv.
+        self._forecast_rest: float | None = None
+
+    def set_forecast(self, rest_hours: float | None) -> None:
+        """Zeigt Forecast-Stunden und -Betrag (gebucht plus offener Rest) oder blendet sie aus.
+
+        Args:
+            rest_hours: Offener Rest der Planung im geladenen Monat, None ohne Planung.
+        """
+        self._forecast_rest = rest_hours
+        self._aktualisieren()
 
     def on_mount(self) -> None:
         """Setzt den initialen Hinweistext."""
@@ -160,6 +171,24 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
                 StatusItem(
                     t("summary.gross"),
                     REDACTED_MONEY if self._anonymized else format_eur(brutto),
+                )
+            )
+
+        if self._forecast_rest is not None:
+            items.extend(self._forecast_items(ts.total_hours + self._forecast_rest))
+        return items
+
+    def _forecast_items(self, total_hours: float) -> list[StatusItem]:
+        """Forecast-Stunden und, mit Stundensatz, der Forecast-Betrag netto."""
+        style = "bold italic"
+        items = [StatusItem(t("summary.forecast"), f"{format_number(total_hours)}h", value_style=style)]
+        if self._hourly_rate > 0:
+            netto = total_hours * self._hourly_rate
+            items.append(
+                StatusItem(
+                    t("summary.forecast_net"),
+                    REDACTED_MONEY if self._anonymized else format_eur(netto),
+                    value_style=style,
                 )
             )
         return items
