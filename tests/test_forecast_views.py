@@ -62,8 +62,11 @@ class TestStundenzettel:
         assert "08.12." in zeilen[2] and "Plan" in zeilen[2]
         assert luecke not in " ".join(zeilen)
 
-    async def test_planzeile_hat_keinen_eintrag(self) -> None:
+    async def test_planzeile_hat_keinen_eintrag(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Details, Loeschen und Export sehen die Planzeile nicht."""
+        # Das verzoegerte Springen auf "heute" darf den Cursor nicht zurueckholen -
+        # HEUTE kann das echte Datum sein, auf langsamen Runnern kommt der Sprung spaet.
+        monkeypatch.setattr(TimesheetTable, "_focus_today", lambda self: None)
         app = _Tabelle()
         async with app.run_test(size=(160, 40)) as pilot:
             widget = app.query_one(TimesheetTable)
