@@ -1576,10 +1576,10 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             summary.show_items([])
             return
 
-        items = [
-            StatusItem(str(panel.year), f"{format_number(panel.total_hours)}h"),
-            StatusItem(t("summary.workdays"), str(panel.total_days)),
-        ]
+        items = [StatusItem(str(panel.year), f"{format_number(panel.total_hours)}h")]
+        # Mit Planung wird die Leiste zu lang - die Arbeitstage stehen ohnehin in der Jahressumme.
+        if self._forecast_plan is None:
+            items.append(StatusItem(t("summary.workdays"), str(panel.total_days)))
         if panel.total_manual > 0:
             items.append(
                 StatusItem(
@@ -1607,7 +1607,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             items.append(StatusItem(t("summary.gross"), REDACTED_MONEY if self._anonymized else format_eur(brutto)))
         if self._forecast_plan is not None:
             items.extend(
-                forecast_items(panel.total_hours + panel.total_plan, self._settings.hourly_rate, self._anonymized)
+                forecast_items(
+                    panel.total_hours + panel.total_plan, self._settings.hourly_rate, self._anonymized, compact=True
+                )
             )
         summary.show_items(items)
 

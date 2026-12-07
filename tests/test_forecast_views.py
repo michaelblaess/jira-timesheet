@@ -148,3 +148,11 @@ def test_statusleiste_forecast_eintraege() -> None:
     assert texte[0] == "Forecast 98,75h"
     assert "9.381,25" in texte[1]
     assert len(forecast_items(98.75, 0.0, anonymized=False)) == 1
+
+
+def test_statusleiste_kompakt_fuer_die_jahresansicht() -> None:
+    """Die Jahresleiste ist voll - Stunden und Betrag teilen sich einen Eintrag."""
+    items = forecast_items(1900.75, 95.0, anonymized=False, compact=True)
+    assert len(items) == 1
+    assert items[0].value.startswith("1.900,75h / ")
+    assert "180.571,25" in items[0].value

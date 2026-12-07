@@ -11,13 +11,14 @@ from jira_timesheet.models.settings import DEFAULT_MANUAL_COLOR
 from jira_timesheet.models.timesheet import Timesheet
 
 
-def forecast_items(total_hours: float, hourly_rate: float, anonymized: bool) -> list[StatusItem]:
+def forecast_items(total_hours: float, hourly_rate: float, anonymized: bool, compact: bool = False) -> list[StatusItem]:
     """Forecast-Stunden und, mit Stundensatz, der Forecast-Betrag netto.
 
     Args:
         total_hours: Gebucht plus offener Rest der Planung.
         hourly_rate: Stundensatz, 0 = kein Betrag.
         anonymized: Betrag zensieren (Screenshot-Modus).
+        compact: Stunden und Betrag in einem Eintrag - für die volle Leiste der Jahresansicht.
 
     Returns:
         Die Eintraege fuer die Statusleiste.
@@ -26,11 +27,10 @@ def forecast_items(total_hours: float, hourly_rate: float, anonymized: bool) -> 
     items = [StatusItem(t("summary.forecast"), f"{format_number(total_hours)}h", value_style=style)]
     if hourly_rate > 0:
         netto = total_hours * hourly_rate
-        items.append(
-            StatusItem(
-                t("summary.forecast_net"), REDACTED_MONEY if anonymized else format_eur(netto), value_style=style
-            )
-        )
+        money = REDACTED_MONEY if anonymized else format_eur(netto)
+        if compact:
+            return [StatusItem(t("summary.forecast"), f"{format_number(total_hours)}h / {money}", value_style=style)]
+        items.append(StatusItem(t("summary.forecast_net"), money, value_style=style))
     return items
 
 
