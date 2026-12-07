@@ -66,6 +66,19 @@ def open_rest(planned: float, booked: float) -> float:
     return max(0.0, round(planned - booked, 2))
 
 
+def total_rest(forecast: Mapping[date, float], booked: Mapping[date, float]) -> float:
+    """Summe der offenen Reste über den ganzen Planungszeitraum.
+
+    Args:
+        forecast: Tagesplan aus ``build_forecast``.
+        booked: Gebuchte Stunden je Tag.
+
+    Returns:
+        Stunden, die zu den gebuchten noch dazukommen.
+    """
+    return round(sum(open_rest(hours, booked.get(d, 0.0)) for d, hours in forecast.items()), 2)
+
+
 def rest_in_month(
     forecast: Mapping[date, float],
     booked: Mapping[date, float],

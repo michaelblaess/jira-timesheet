@@ -47,7 +47,7 @@ from jira_timesheet.screens.keymap_screen import KeymapScreen
 from jira_timesheet.screens.manual_entry_screen import ManualEntryResult
 from jira_timesheet.services.anonymizer import FAKE_EMAIL, FAKE_HOST
 from jira_timesheet.services.cache_service import CacheService
-from jira_timesheet.services.forecast import ForecastPlan, build_forecast, rest_in_month
+from jira_timesheet.services.forecast import ForecastPlan, build_forecast, rest_in_month, total_rest
 from jira_timesheet.services.holiday_service import HolidayService
 from jira_timesheet.services.jira_client import JiraClient, JiraClientError
 from jira_timesheet.services.manual_entry_service import ManualEntry, ManualEntryService
@@ -1433,7 +1433,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 "log.forecast_set",
                 date_from=f"{plan.start:%d.%m.%Y}",
                 date_to=f"{plan.end:%d.%m.%Y}",
-                planned=format_number(sum(forecast.values())),
+                planned=format_number(total_rest(forecast, self._booked_by_day())),
             )
         )
         summary = self._forecast_month_summary(forecast)

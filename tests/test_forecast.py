@@ -13,7 +13,7 @@ from jira_timesheet.app import JiraTimesheetApp
 from jira_timesheet.i18n import load_locale
 from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
 from jira_timesheet.screens.forecast_screen import ForecastScreen, parse_date
-from jira_timesheet.services.forecast import ForecastPlan, build_forecast, open_rest, rest_in_month
+from jira_timesheet.services.forecast import ForecastPlan, build_forecast, open_rest, rest_in_month, total_rest
 from jira_timesheet.services.holiday_service import HolidayService
 from jira_timesheet.widgets.calendar_view import FORECAST_ARROW, CalendarView, DayTile, WeekSummaryTile
 from jira_timesheet.widgets.summary_panel import SummaryPanel
@@ -60,6 +60,14 @@ class TestBerechnung:
     def test_ueberbuchter_tag_hat_keinen_rest(self) -> None:
         assert open_rest(8.0, 9.5) == 0.0
         assert open_rest(8.0, 0.75) == 7.25
+
+    def test_gesamtrest_gleich_monatsrest_im_selben_monat(self) -> None:
+        """Beide Logzeilen nennen dieselbe Zahl: 63,25 h, nicht 64,00 h und 63,25 h."""
+        plan = ForecastPlan(HEUTE, date(2026, 12, 16), 8.0)
+        forecast = build_forecast(plan, SACHSEN, HEUTE)
+        gebucht = {HEUTE: 0.75}
+        assert total_rest(forecast, gebucht) == 63.25
+        assert total_rest(forecast, gebucht) == rest_in_month(forecast, gebucht, 2026, 12)
 
     def test_rest_nur_fuer_den_monat(self) -> None:
         werte = {date(2026, 12, 30): 8.0, date(2027, 1, 4): 8.0}
