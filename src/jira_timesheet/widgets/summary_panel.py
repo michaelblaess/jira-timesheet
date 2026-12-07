@@ -11,6 +11,29 @@ from jira_timesheet.models.settings import DEFAULT_MANUAL_COLOR
 from jira_timesheet.models.timesheet import Timesheet
 
 
+def forecast_items(total_hours: float, hourly_rate: float, anonymized: bool) -> list[StatusItem]:
+    """Forecast-Stunden und, mit Stundensatz, der Forecast-Betrag netto.
+
+    Args:
+        total_hours: Gebucht plus offener Rest der Planung.
+        hourly_rate: Stundensatz, 0 = kein Betrag.
+        anonymized: Betrag zensieren (Screenshot-Modus).
+
+    Returns:
+        Die Eintraege fuer die Statusleiste.
+    """
+    style = "bold italic"
+    items = [StatusItem(t("summary.forecast"), f"{format_number(total_hours)}h", value_style=style)]
+    if hourly_rate > 0:
+        netto = total_hours * hourly_rate
+        items.append(
+            StatusItem(
+                t("summary.forecast_net"), REDACTED_MONEY if anonymized else format_eur(netto), value_style=style
+            )
+        )
+    return items
+
+
 class SummaryPanel(StatusBar):  # type: ignore[misc]
     """Einzeilige Kennzahlen: Soll/Ist/Differenz, Durchschnitt, Verdienst.
 
@@ -175,20 +198,5 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
             )
 
         if self._forecast_rest is not None:
-            items.extend(self._forecast_items(ts.total_hours + self._forecast_rest))
-        return items
-
-    def _forecast_items(self, total_hours: float) -> list[StatusItem]:
-        """Forecast-Stunden und, mit Stundensatz, der Forecast-Betrag netto."""
-        style = "bold italic"
-        items = [StatusItem(t("summary.forecast"), f"{format_number(total_hours)}h", value_style=style)]
-        if self._hourly_rate > 0:
-            netto = total_hours * self._hourly_rate
-            items.append(
-                StatusItem(
-                    t("summary.forecast_net"),
-                    REDACTED_MONEY if self._anonymized else format_eur(netto),
-                    value_style=style,
-                )
-            )
+            items.extend(forecast_items(ts.total_hours + self._forecast_rest, self._hourly_rate, self._anonymized))
         return items

@@ -69,7 +69,7 @@ from jira_timesheet.services.timesheet_service import TimesheetService
 from jira_timesheet.widgets.calendar_view import CalendarView
 from jira_timesheet.widgets.config_panel import ConfigPanel
 from jira_timesheet.widgets.new_tickets_panel import NewTicketsPanel
-from jira_timesheet.widgets.summary_panel import SummaryPanel
+from jira_timesheet.widgets.summary_panel import SummaryPanel, forecast_items
 from jira_timesheet.widgets.ticket_board_table import TicketBoardTable
 from jira_timesheet.widgets.ticket_stats_panel import TicketStatsPanel
 from jira_timesheet.widgets.timesheet_table import TimesheetTable
@@ -1440,8 +1440,6 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
         if summary:
             self._write_log(summary)
             self.notify(summary)
-        with contextlib.suppress(Exception):
-            self.query_one("#view-tabs", TabbedContent).active = "tab-calendar"
 
     def _booked_by_day(self) -> dict[date, float]:
         """Gebuchte Stunden je Tag aus dem geladenen Monat."""
@@ -1466,8 +1464,25 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             rest = rest_in_month(forecast, self._booked_by_day(), month.year, month.month)
         with contextlib.suppress(Exception):
             self.query_one("#summary-panel", SummaryPanel).set_forecast(rest)
+        with contextlib.suppress(Exception):
+            self.query_one("#timesheet-table", TimesheetTable).set_forecast(forecast)
+        self._apply_forecast_to_year(forecast)
         self._update_forecast_label()
         return forecast
+
+    def _apply_forecast_to_year(self, forecast: dict[date, float]) -> None:
+        """Offener Rest je Monat für das angezeigte Jahr, samt Statusleiste."""
+        with contextlib.suppress(Exception):
+            panel = self._year_panel()
+            booked = self._booked_by_day()
+            plan = {
+                month: rest
+                for month in range(1, 13)
+                if (rest := rest_in_month(forecast, booked, panel.year, month)) > 0
+            }
+            panel.set_plan(plan)
+            if self._active_tab() == "tab-year":
+                self._show_year_summary()
 
     def _update_forecast_label(self) -> None:
         """Footer-Beschriftung des Umschalters: "Forecast" oder "Forecast aus"."""
@@ -1590,6 +1605,10 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             brutto = netto * (1.0 + self._settings.vat_rate / 100.0)
             items.append(StatusItem(t("summary.net"), REDACTED_MONEY if self._anonymized else format_eur(netto)))
             items.append(StatusItem(t("summary.gross"), REDACTED_MONEY if self._anonymized else format_eur(brutto)))
+        if self._forecast_plan is not None:
+            items.extend(
+                forecast_items(panel.total_hours + panel.total_plan, self._settings.hourly_rate, self._anonymized)
+            )
         summary.show_items(items)
 
     @work(exclusive=True, group="year")
@@ -2551,7 +2570,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             return on_list
         # Planung braucht einen geladenen Monat und gehoert zum Stundenzettel.
         if action == "forecast":
-            return True if self._timesheet is not None and self._active_tab() in _TIMESHEET_TABS else None
+            return (
+                True if self._timesheet is not None and self._active_tab() in (*_TIMESHEET_TABS, "tab-year") else None
+            )
         return True
 
     def _active_tab(self) -> str:

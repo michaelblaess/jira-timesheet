@@ -52,7 +52,7 @@ The interface ships with retro themes. Every view is shown below across a range 
   <img src="docs/screenshots/02-month-view-miami.png" width="32%" alt="Month view (Miami)">
 </p>
 
-### Year view with forecast
+### Year view with projection
 
 <p align="center">
   <img src="docs/screenshots/03-year-view-beastie.png" width="32%" alt="Year view (Beastie)">
@@ -102,7 +102,7 @@ The interface ships with retro themes. Every view is shown below across a range 
 - **Search / filter** — Live filter by ticket ID or description (`/` to focus, history with dropdown)
 - **Resizable columns** — Drag the divider in the column header; double-click resets it, widths are persisted. Otherwise the description column fills the remaining width automatically
 - **Manual time tracking** — Record time that is not booked in Jira via a dialog (`m`), edit and delete it (`DEL`); stored in SQLite, colour-marked in the list, Excel and PDF
-- **Planning mode** - Forecast for the coming workdays in the month view (`f`), skipping weekends and holidays, only displayed and never saved
+- **Planning mode** - Forecast for the coming workdays in timesheet, month and year view (`f`), skipping weekends and holidays, only displayed and never saved
 - **Configurable export columns** — Every column can be toggled and renamed (settings tab "Columns"), including a customer column
 - **Month view** - Monthly calendar with color-coded day tiles
 - **My tickets** — All open tickets, grouped by whose turn it is: what you are working on, what waits for approval, what sits in the backlog, what should be handed back, and what Jira counts as done although work remains. With flags such as "stale", "blocked" or "pile of shame" and an idle time counted in real working days
@@ -111,7 +111,7 @@ The interface ships with retro themes. Every view is shown below across a range 
 - **New tickets** - The morning view: which tickets the colleagues on your "My team" list created recently. Pick a person in the drop-down, with "All" first, and a period with 1T, 2T, 3T or 7T. The period counts working days: 1T means since the start of the last working day, so on a Monday since Friday, and public holidays do not count. The count shows in the tab title, and the tab can open right on start
 - **Analysis** — Inflow versus outflow per month and the age distribution of open tickets, drawn as real charts with axes right in the terminal (collapsible, via [textual-plotext](https://github.com/Textualize/textual-plotext))
 - **Tab navigation** — Switch between views with TAB or click
-- **Year view** — Own tab: 12 monthly tiles with progress bar and forecast, loaded on first view
+- **Year view** — Own tab: 12 monthly tiles with progress bar and year projection, loaded on first view
 - **Export to four formats** — pick the format in the save dialog: Excel
   (formatted timesheet with logo and signature line), PDF (Adobe-signable,
   Unicode font Arial), JSON (complete data set for further processing) and
@@ -306,10 +306,18 @@ place. It also works on a gap row (`— no entry —`) to fill in time right the
 ### Planning mode (forecast)
 
 `F` opens a dialog with start, end and hours per day, optionally with a
-different value for the last day. The month view then shows the daily plan for
-each workday in a dashed frame, and the week tile shows booked plus planned. The
-status bar shows the forecast hours for the month and, with an hourly rate set,
-the forecast amount net.
+different value for the last day. The forecast then shows in all three
+timesheet tabs:
+
+- **Timesheet:** a "Plan" row with the daily plan for each planned day, next to
+  it booked plus planned. Filter, details and export ignore it.
+- **Month:** the daily plan in a dashed frame, the week tile with booked plus
+  planned.
+- **Year view:** a second section in the month tile's bar and hours line
+  (`35.5h + 64.5h / 176h`), and "Forecast" in the year total.
+
+In all three tabs the status bar shows the forecast hours and, with an hourly
+rate set, the forecast amount net.
 
 - Weekends and public holidays of the configured federal state are skipped.
 - Days before today get no forecast, only what is booked counts there.
@@ -549,7 +557,7 @@ Settings are stored in `~/.jira-timesheet/settings.json`:
 | Federal state | For public holiday calculation | SN |
 | Target hours/day | Working hours per day | 8.0 |
 | Max. yearly hours | Upper limit for progress bar | 1720 |
-| Vacation days | For yearly forecast | 30 |
+| Vacation days | For the year projection | 30 |
 | Hourly rate | Net, TUI display only | 0 (off) |
 | VAT rate | Percent, for the gross calculation | 19 |
 | Year | For year view | current year |

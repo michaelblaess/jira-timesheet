@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
@@ -24,6 +25,8 @@ from jira_timesheet.models.export_column import (
     visible_keys,
 )
 from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from jira_timesheet.services.forecast import open_rest
+from jira_timesheet.widgets.calendar_view import FORECAST_ARROW, forecast_color
 from jira_timesheet.widgets.resizable_data_table import ResizableDataTable
 
 # Sortier-Indikator-Pfeile (Skill-Konvention).
@@ -51,7 +54,16 @@ _COLUMN_LABEL_KEYS = {
 
 # Ein Eintrag in der gemergten Liste ist entweder ein Tag oder eine Luecke
 # (Datum + Grund, z.B. Feiertag oder fehlender Worklog).
-_DayItem = TimesheetDay | tuple[date, str]
+
+
+@dataclass(frozen=True)
+class PlanDay:
+    """Ein Tag, an dem nur geplant ist - noch keine Buchung, keine Luecke."""
+
+    date: date
+
+
+_DayItem = TimesheetDay | tuple[date, str] | PlanDay
 
 
 class TimesheetTable(Vertical):
@@ -166,6 +178,9 @@ class TimesheetTable(Vertical):
         # Sort-Status fuer Klick auf Spaltenkoepfe.
         self._timesheet: Timesheet | None = None
         self._missing_days: list[tuple[date, str]] = []
+        # Planungsmodus: Tagesplan je Datum, leer ohne Planung. Nur Anzeige -
+        # Export und Aktionen sehen die Planzeilen nicht.
+        self._forecast: dict[date, float] = {}
         # Default-Sortierung: Datum aufsteigend (chronologisch).
         self._sort_col: str = "date"
         self._sort_desc: bool = False
@@ -343,6 +358,12 @@ class TimesheetTable(Vertical):
         if self._timesheet is not None:
             self._refresh()
 
+    def set_forecast(self, forecast: dict[date, float]) -> None:
+        """Setzt den Tagesplan (leer = keine Planung) und baut die Tabelle neu auf."""
+        self._forecast = dict(forecast)
+        if self._timesheet is not None:
+            self._refresh()
+
     def current_entry(self) -> WorklogEntry | None:
         """Der Eintrag unter dem Cursor, None bei Luecken-Zeile oder leerer Tabelle."""
         row_key = self._cursor_row_key()
@@ -447,13 +468,13 @@ class TimesheetTable(Vertical):
 
     @staticmethod
     def _item_date(item: _DayItem) -> date:
-        """Datum eines Eintrags (Tag oder Luecke)."""
+        """Datum eines Eintrags (Tag, Luecke oder reiner Plantag)."""
         return item[0] if isinstance(item, tuple) else item.date
 
     @staticmethod
     def _item_hours(item: _DayItem) -> float:
-        """Tagessumme; Luecken haben per Definition 0 Stunden."""
-        return 0.0 if isinstance(item, tuple) else item.total_hours
+        """Tagessumme; Luecken und reine Plantage haben 0 gebuchte Stunden."""
+        return item.total_hours if isinstance(item, TimesheetDay) else 0.0
 
     def on_data_table_header_selected(self, event: DataTable.HeaderSelected) -> None:
         """Klick auf Spaltenkopf — toggelt Richtung bzw. wechselt Sortierspalte.
@@ -493,6 +514,8 @@ class TimesheetTable(Vertical):
         for item in items:
             if isinstance(item, tuple):
                 row_idx = self._render_gap_row(table, item, row_idx)
+            elif isinstance(item, PlanDay):
+                row_idx = self._render_plan_row(table, item.date, row_idx, booked=0.0, with_date=True)
             else:
                 row_idx = self._render_day(table, item, row_idx)
         self._update_sort_indicator()
@@ -501,7 +524,7 @@ class TimesheetTable(Vertical):
     def _sorted_day_items(self) -> list[_DayItem]:
         """Merged Tage und Luecken, filtert und sortiert nach aktueller Spalte."""
         assert self._timesheet is not None
-        merged: list[_DayItem] = self._merge_days_and_gaps(self._timesheet, self._missing_days)
+        merged: list[_DayItem] = self._merge_days_and_gaps(self._timesheet, self._missing_days, self._forecast)
         merged = self._filter_items(merged)
         key_fn = self._SORT_KEYS.get(self._sort_col)
         if key_fn is not None:
@@ -520,7 +543,7 @@ class TimesheetTable(Vertical):
             return items
         result: list[_DayItem] = []
         for item in items:
-            if isinstance(item, tuple):
+            if not isinstance(item, TimesheetDay):
                 continue
             matching = [e for e in item.entries if query in e.ticket.lower() or query in e.summary.lower()]
             if matching:
@@ -538,7 +561,7 @@ class TimesheetTable(Vertical):
             count_widget.remove_class("-visible")
             count_widget.update("")
             return
-        entries = sum(len(it.entries) for it in items if not isinstance(it, tuple))
+        entries = sum(len(it.entries) for it in items if isinstance(it, TimesheetDay))
         if entries == 0:
             count_widget.update(Text(t("table.filter_none", query=query), style="dim"))
         else:
@@ -612,7 +635,41 @@ class TimesheetTable(Vertical):
                 key=row_key,
             )
             row_idx += 1
+        # Bei aktivem Filter bleibt die Planzeile weg - sie hat weder Ticket noch Beschreibung.
+        if day.date in self._forecast and not self._filter_text.strip():
+            row_idx = self._render_plan_row(table, day.date, row_idx, booked=day.total_hours, with_date=False)
         return row_idx
+
+    def _render_plan_row(
+        self,
+        table: DataTable[Any],
+        plan_date: date,
+        row_idx: int,
+        booked: float,
+        with_date: bool,
+    ) -> int:
+        """Rendert die Planzeile eines Tages. Gibt den naechsten row_idx zurueck.
+
+        Die Zeile zeigt den Tagesplan, die Tagessumme daneben gebucht plus offenen
+        Rest - wie die Wochenkachel im Kalender.
+        """
+        planned = self._forecast[plan_date]
+        style = f"italic {forecast_color(self)}"
+        projected = booked + open_rest(planned, booked)
+        cells: dict[str, Any] = {
+            DESCRIPTION_KEY: Text(t("table.forecast_label"), style=style),
+            "hours": Text(format_number(planned), style=style),
+            "day_hours": Text(f"{FORECAST_ARROW}{format_number(projected)}", style=f"bold {style}"),
+        }
+        if with_date:
+            cells["week"] = Text(str(plan_date.isocalendar()[1]), style="dim")
+            cells["weekday"] = Text(t(f"weekday.{plan_date.weekday()}"), style="dim")
+            cells["date"] = Text(f"{plan_date:%d.%m.}", style="dim")
+        row_key = str(row_idx)
+        # Datum ja, Eintrag nein: wie eine Luecke - Details und Loeschen greifen nicht.
+        self._row_dates[row_key] = plan_date
+        table.add_row(*(cells.get(key, "") for key in self._visible_keys), key=row_key)
+        return row_idx + 1
 
     def _update_sort_indicator(self) -> None:
         """Haengt ▲/▼ an den Spaltenkopf der aktiven Sort-Spalte."""
@@ -634,17 +691,26 @@ class TimesheetTable(Vertical):
     def _merge_days_and_gaps(
         timesheet: Timesheet,
         missing_days: list[tuple[date, str]],
+        forecast: dict[date, float] | None = None,
     ) -> list[_DayItem]:
-        """Merged Timesheet-Tage und Luecken in chronologischer Reihenfolge."""
+        """Merged Timesheet-Tage, Luecken und reine Plantage chronologisch.
+
+        Ein geplanter Tag ohne Buchung ersetzt die Luecke - der rote Hinweis
+        'kein Eintrag' waere dort irrefuehrend. Planung ausserhalb des geladenen
+        Zeitraums bleibt draussen.
+        """
         items: list[_DayItem] = []
         day_map = {day.date: day for day in timesheet.days}
         gap_map = dict(missing_days)
+        plan_dates = {d for d in (forecast or {}) if timesheet.date_from <= d <= timesheet.date_to}
 
-        all_dates = sorted(set(day_map.keys()) | set(gap_map.keys()))
+        all_dates = sorted(set(day_map.keys()) | set(gap_map.keys()) | plan_dates)
 
         for d in all_dates:
             if d in day_map:
                 items.append(day_map[d])
+            elif d in plan_dates:
+                items.append(PlanDay(d))
             elif d in gap_map:
                 items.append((d, gap_map[d]))
 

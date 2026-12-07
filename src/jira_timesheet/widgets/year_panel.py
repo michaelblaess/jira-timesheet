@@ -1,4 +1,4 @@
-"""Jahresansicht als Reiter: zwoelf Monatskacheln, Jahressumme und Forecast.
+"""Jahresansicht als Reiter: zwoelf Monatskacheln, Jahressumme und Jahresprognose.
 
 War bis v1.19.0 ein Modal-Screen, der ueber die Taste "j" geoeffnet wurde und
 seine Zahlen fertig im Konstruktor bekam. Als Dauer-Reiter muss dasselbe
@@ -20,6 +20,7 @@ from textual.widgets import Static
 
 from jira_timesheet.i18n import REDACTED_MONEY, format_eur, format_number, t
 from jira_timesheet.models.settings import DEFAULT_MANUAL_COLOR
+from jira_timesheet.widgets.calendar_view import forecast_color
 from jira_timesheet.widgets.overtime import format_delta, hours_bar, is_over, over_color
 
 _QUARTER_NAMES = ["Q1", "Q2", "Q3", "Q4"]
@@ -53,9 +54,11 @@ class MonthTile(Widget):
         manual_hours: float = 0.0,
         mark_manual: bool = True,
         manual_color: str = DEFAULT_MANUAL_COLOR,
+        plan_hours: float = 0.0,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self._plan = plan_hours
         self._month = month
         self._year = year
         self._actual = actual_hours
@@ -80,6 +83,7 @@ class MonthTile(Widget):
         manual_hours: float,
         mark_manual: bool,
         manual_color: str,
+        plan_hours: float = 0.0,
     ) -> None:
         """Uebernimmt neue Zahlen in eine bereits montierte Kachel.
 
@@ -104,7 +108,10 @@ class MonthTile(Widget):
                 Ob der manuelle Anteil farbig markiert wird.
             manual_color:
                 Farbe der Markierung (Hex ohne Raute).
+            plan_hours:
+                Offener Rest des Planungsmodus in diesem Monat, 0 ohne Planung.
         """
+        self._plan = plan_hours
         self._year = year
         self._actual = actual_hours
         self._target = target_hours
@@ -143,10 +150,14 @@ class MonthTile(Widget):
             text.append(f"{name}", style="bold")
             text.append(f"  {pct:.0f}%\n", style=pct_style)
 
-            text.append_text(hours_bar(self._actual, self._target, 18, bar_style, over_color(self)))
+            if self._plan > 0:
+                text.append_text(self._plan_bar(bar_style))
+            else:
+                text.append_text(hours_bar(self._actual, self._target, 18, bar_style, over_color(self)))
             text.append("\n")
 
             text.append(f"{format_number(self._actual, 1)}h", style=pct_style)
+            self._append_plan(text)
             text.append(f" / {format_number(self._target, 0)}h", style="dim")
             if over:
                 text.append(f"  {format_delta(self._actual, self._target, 1)}", style="dim")
@@ -162,6 +173,16 @@ class MonthTile(Widget):
             text.append(f"▸ {t('year.month_days_single', days=self._working_days)}", style="dim")
             self._append_manual(text)
 
+        elif self._target > 0 and self._plan > 0:
+            # Monat ohne Buchung, aber mit Planung (z.B. Januar bei einem Plan ueber den Jahreswechsel).
+            text.append(f"{name}\n", style="bold")
+            text.append_text(self._plan_bar("green"))
+            text.append("\n")
+            text.append(f"{format_number(0.0, 1)}h", style="dim")
+            self._append_plan(text)
+            text.append(f" / {format_number(self._target, 0)}h\n", style="dim")
+            text.append(f"▸ {t('year.month_days_single', days=self._target_days)}", style="dim")
+
         elif self._target > 0:
             text.append(f"{name}\n", style="dim")
             text.append("░" * 18 + "\n", style="dim")
@@ -172,6 +193,30 @@ class MonthTile(Widget):
             text.append(f"{name}\n", style="dim")
             text.append("—", style="dim")
 
+        return text
+
+    def _append_plan(self, text: Text) -> None:
+        """Haengt den offenen Rest der Planung an die Stundenzahl an: '35,5h + 64,5h'."""
+        if self._plan <= 0:
+            return
+        text.append(f" + {format_number(self._plan, 1)}h", style=f"italic {forecast_color(self)}")
+
+    def _plan_bar(self, fill_style: str, length: int = 18) -> Text:
+        """Balken aus Gebuchtem und Geplantem, der Plan in der Planfarbe.
+
+        Laeuft gebucht plus geplant ueber das Soll, ist der Balken einfach voll -
+        die genaue Zahl steht in der Zeile darunter.
+        """
+        text = Text()
+        if self._target <= 0:
+            text.append("░" * length, style="dim")
+            return text
+        booked = min(length, int(self._actual / self._target * length))
+        projected = min(length, int((self._actual + self._plan) / self._target * length))
+        planned = max(0, projected - booked)
+        text.append("█" * booked, style=fill_style)
+        text.append("▒" * planned, style=forecast_color(self))
+        text.append("░" * (length - booked - planned), style="dim")
         return text
 
     def _append_manual(self, text: Text) -> None:
@@ -204,7 +249,7 @@ class QuarterRow(Horizontal):
 
 
 class YearPanel(Vertical):
-    """Der Reiter "Jahresansicht": Kachelraster, Jahressumme und Forecast."""
+    """Der Reiter "Jahresansicht": Kachelraster, Jahressumme und Jahresprognose."""
 
     DEFAULT_CSS = """
     YearPanel {
@@ -232,7 +277,7 @@ class YearPanel(Vertical):
         overflow-y: auto;
     }
 
-    /* Unten angedockt, damit Jahressumme und Forecast IMMER zu sehen sind.
+    /* Unten angedockt, damit Jahressumme und Jahresprognose IMMER zu sehen sind.
        Der Reiter hat deutlich weniger Platz als das fruehere Modal (das nahm
        90 % des Bildschirms): bei 50 Terminalzeilen bleiben ihm 26. Ohne das
        Andocken laegen genau die Zahlen unter der Kante, wegen derer man die
@@ -263,6 +308,8 @@ class YearPanel(Vertical):
         self._manual_color = DEFAULT_MANUAL_COLOR
         # Hinweistext statt Zahlen, solange nichts geladen ist.
         self._message = ""
+        # Planungsmodus: offener Rest je Monat, leer ohne Planung.
+        self._plan: dict[int, float] = {}
 
     def compose(self) -> ComposeResult:
         """Baut Kachelraster und Summenzeile - alle Kacheln leer.
@@ -332,6 +379,20 @@ class YearPanel(Vertical):
         self._message = ""
         self._apply()
 
+    def set_plan(self, plan_by_month: dict[int, float]) -> None:
+        """Setzt den offenen Rest der Planung je Monat (leer = keine Planung).
+
+        Args:
+            plan_by_month: Monat (1-12) auf offene Reststunden im angezeigten Jahr.
+        """
+        self._plan = dict(plan_by_month)
+        self._apply()
+
+    @property
+    def total_plan(self) -> float:
+        """Offener Rest der Planung über das ganze Jahr."""
+        return round(sum(self._plan.values()), 2)
+
     def show_message(self, message: str) -> None:
         """Zeigt einen Hinweis statt der Jahressumme (z.B. fehlende Zugangsdaten)."""
         self._message = message
@@ -363,6 +424,7 @@ class YearPanel(Vertical):
                 manual_hours=data.get("manual", 0.0),
                 mark_manual=self._mark_manual,
                 manual_color=self._manual_color,
+                plan_hours=self._plan.get(month, 0.0),
             )
         summary = self.query_one("#year-summary", Static)
         summary.update(Text(self._message, style="dim") if self._message else self._build_summary())
@@ -409,6 +471,12 @@ class YearPanel(Vertical):
             text.append(t("summary.manual") + ": ", style="dim")
             text.append(f"{format_number(total_manual)}h", style=manual_style)
 
+        if self.total_plan > 0:
+            text.append("  |  ", style="dim")
+            text.append(t("summary.forecast") + ": ", style="dim")
+            plan_style = f"bold italic {forecast_color(self)}"
+            text.append(f"{format_number(total_actual + self.total_plan, 1)}h", style=plan_style)
+
         if self._hourly_rate > 0:
             netto = total_actual * self._hourly_rate
             brutto = netto * (1.0 + self._vat_rate / 100.0)
@@ -419,14 +487,14 @@ class YearPanel(Vertical):
             text.append("  |  ", style="dim")
             text.append(f"{t('year.gross')}: {brutto_str}", style="bold")
 
-        # Forecast
+        # Jahresprognose aus Arbeitstagen und Urlaub - nicht der Planungsmodus.
         text.append("\n")
         text.append(self._build_forecast())
 
         return text
 
     def _build_forecast(self) -> Text:
-        """Berechnet den Jahres-Forecast."""
+        """Berechnet die Jahresprognose aus Arbeitstagen und Urlaub."""
         text = Text()
 
         import holidays as _holidays

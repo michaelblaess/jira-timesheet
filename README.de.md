@@ -52,7 +52,7 @@ Die Oberfläche bringt Retro-Themes mit. Jede Ansicht ist unten in mehreren davo
   <img src="docs/screenshots/02-month-view-miami.png" width="32%" alt="Monatsansicht (Miami)">
 </p>
 
-### Jahresansicht mit Forecast
+### Jahresansicht mit Jahresprognose
 
 <p align="center">
   <img src="docs/screenshots/03-year-view-beastie.png" width="32%" alt="Jahresansicht (Beastie)">
@@ -102,7 +102,7 @@ Die Oberfläche bringt Retro-Themes mit. Jede Ansicht ist unten in mehreren davo
 - **Suche / Filter** — Live-Filter nach Ticket-ID oder Beschreibung (`/` zum Fokussieren, Verlauf mit Dropdown)
 - **Spaltenbreiten ziehen** — Trennlinie im Spaltenkopf mit der Maus ziehen; Doppelklick setzt zurück, die Breiten werden gespeichert. Die Beschreibung füllt sonst automatisch die freie Breite
 - **Manuelle Zeiterfassung** — Zeiten, die nicht in Jira gebucht sind, per Dialog erfassen (`m`), bearbeiten und löschen (`ENTF`); gespeichert in SQLite, farblich markiert in Liste, Excel und PDF
-- **Planungsmodus** - Forecast für die nächsten Arbeitstage in der Monatsansicht (`f`), ohne Wochenenden und Feiertage, nur angezeigt und nie gespeichert
+- **Planungsmodus** - Forecast für die nächsten Arbeitstage in Stundenzettel, Monats- und Jahresansicht (`f`), ohne Wochenenden und Feiertage, nur angezeigt und nie gespeichert
 - **Konfigurierbare Export-Spalten** — jede Spalte an-/abwählbar und frei benennbar (Settings-Tab "Spalten"), inklusive Kunden-Spalte
 - **Monatsansicht** - Monatskalender mit farbcodierten Tageskacheln
 - **Meine Tickets** — Alle offenen Tickets, gruppiert danach, wer gerade am Zug ist: was du selbst bearbeitest, was auf Freigabe wartet, was im Backlog liegt, was zurückzugeben ist und was Jira für fertig hält, obwohl noch Arbeit bleibt. Mit Merkmalen wie "verwaist", "blockiert" oder "Pile of Shame" und einer Liegezeit in echten Arbeitstagen
@@ -111,7 +111,7 @@ Die Oberfläche bringt Retro-Themes mit. Jede Ansicht ist unten in mehreren davo
 - **Neue Tickets** - Der Blick am Morgen: welche Tickets die Kolleginnen und Kollegen aus "Mein Team" zuletzt angelegt haben. Die Person wählst Du im Auswahlfeld, "Alle" steht vorn, den Zeitraum über 1T, 2T, 3T oder 7T. Gezählt wird in Arbeitstagen: 1T heißt seit Beginn des letzten Arbeitstags, am Montag also ab Freitag, und Feiertage zählen nicht mit. Die Anzahl steht im Reitertitel, und auf Wunsch öffnet der Reiter gleich beim Start
 - **Auswertung** — Zulauf gegen Abgang je Monat und die Altersverteilung der offenen Tickets, als echte Diagramme mit Achsen direkt im Terminal (zuklappbar, über [textual-plotext](https://github.com/Textualize/textual-plotext))
 - **Tab-Navigation** — Zwischen Ansichten wechseln mit TAB oder Klick
-- **Jahresansicht** — Eigener Reiter: 12 Monatskacheln mit Progressbar und Forecast, geladen beim ersten Ansehen
+- **Jahresansicht** — Eigener Reiter: 12 Monatskacheln mit Progressbar und Jahresprognose, geladen beim ersten Ansehen
 - **Export in vier Formate** — das Format wählst du im Speichern-Dialog:
   Excel (formatierter Stundenzettel mit Logo und Unterschriftszeile), PDF
   (Adobe-signierbar, Unicode-Schriftart Arial), JSON (vollständiger Datensatz
@@ -313,10 +313,18 @@ Lückenzeile (`— kein Eintrag —`), um dort direkt eine Zeit nachzutragen.
 ### Planungsmodus (Forecast)
 
 `F` öffnet einen Dialog mit Start, Ende und Stunden je Tag, optional mit einem
-abweichenden Wert für den letzten Tag. Die Monatsansicht zeigt danach je
-Arbeitstag den Tagesplan in einem gestrichelten Rahmen, die Wochenkachel die
-Summe aus gebucht und geplant. In der Statusleiste stehen die Forecast-Stunden
-für den Monat und, mit hinterlegtem Stundensatz, der Forecast-Betrag netto.
+abweichenden Wert für den letzten Tag. Der Forecast ist danach in allen drei
+Reitern des Stundenzettels zu sehen:
+
+- **Stundenzettel:** je geplantem Tag eine Zeile "Plan" mit dem Tagesplan,
+  daneben gebucht plus geplant. Filter, Details und Export sehen sie nicht.
+- **Monat:** der Tagesplan in einem gestrichelten Rahmen, die Wochenkachel mit
+  der Summe aus gebucht und geplant.
+- **Jahresansicht:** in der Monatskachel als zweiter Abschnitt im Balken und in
+  der Stundenzeile (`35,5h + 64,5h / 176h`), in der Jahressumme als "Forecast".
+
+Die Statusleiste zeigt in allen drei Reitern die Forecast-Stunden und, mit
+hinterlegtem Stundensatz, den Forecast-Betrag netto.
 
 - Wochenenden und Feiertage des eingestellten Bundeslands werden übersprungen.
 - Tage vor heute bekommen keinen Forecast, dort zählt nur, was gebucht ist.
@@ -557,7 +565,7 @@ Settings werden in `~/.jira-timesheet/settings.json` gespeichert:
 | Bundesland | Für Feiertagsberechnung | SN |
 | Soll-Stunden/Tag | Arbeitsstunden pro Tag | 8.0 |
 | Max. Jahresstunden | Obergrenze für Progressbar | 1720 |
-| Urlaubstage | Für Jahres-Forecast | 30 |
+| Urlaubstage | Für die Jahresprognose | 30 |
 | Stundensatz | Netto, nur TUI-Anzeige | 0 (aus) |
 | MwSt-Satz | Prozent, für die Brutto-Berechnung | 19 |
 | Jahr | Für Jahresansicht | aktuelles Jahr |
