@@ -15,6 +15,7 @@ from textual.widgets import Button, Input, Label, Select, Static
 from textual_widgets import DatePickerScreen
 
 from jira_timesheet.i18n import t
+from jira_timesheet.models.booking_category import BookingCategory
 from jira_timesheet.services.duration import format_hours, parse_hours
 from jira_timesheet.services.manual_entry_service import ManualEntry
 
@@ -105,11 +106,15 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
         default_date: date | None = None,
         default_customer: str = "",
         customers: list[str] | None = None,
+        categories: list[BookingCategory] | None = None,
     ) -> None:
         super().__init__()
         self._entry = entry
         self._is_edit = entry is not None
         self._customers = list(customers or [])
+        self._categories = list(categories or [])
+        # Leer = normale Arbeit.
+        self._category = entry.category if entry is not None else ""
         if entry is not None:
             self._date = entry.entry_date
             self._ticket = entry.ticket
@@ -149,6 +154,14 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
                         value=self._customer if self._customer else Select.NULL,
                         allow_blank=True,
                         id="manual-customer",
+                    )
+                with Horizontal(classes="manual-row"):
+                    yield Label(t("manual.category"))
+                    yield Select(
+                        options=self._category_options(),
+                        value=self._category,
+                        allow_blank=False,
+                        id="manual-category",
                     )
                 with Horizontal(classes="manual-row"):
                     yield Label(t("manual.hours"))
@@ -234,6 +247,7 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
                     summary=summary,
                     customer=self._selected_customer(),
                     hours=hours,
+                    category=self._selected_category(),
                 )
             )
         )
@@ -250,6 +264,23 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
         if self._customer and self._customer not in options:
             options.insert(0, self._customer)
         return options
+
+    def _category_options(self) -> list[tuple[str, str]]:
+        """Auswahl der Buchungsart: normale Arbeit plus alle Arten.
+
+        Eine Art, die es nicht mehr gibt, bleibt beim Bearbeiten unter ihrem
+        Schluessel stehen - sonst verloere der Eintrag seinen Wert unbemerkt.
+        """
+        options = [(t("manual.category_work"), "")]
+        options += [(category.label, category.key) for category in self._categories]
+        if self._category and all(key != self._category for _, key in options):
+            options.append((self._category, self._category))
+        return options
+
+    def _selected_category(self) -> str:
+        """Liest die gewaehlte Buchungsart, leer = normale Arbeit."""
+        value = self.query_one("#manual-category", Select).value
+        return str(value) if isinstance(value, str) else ""
 
     def _selected_customer(self) -> str:
         """Liest den gewaehlten Kunden; leere Auswahl ergibt einen leeren String."""

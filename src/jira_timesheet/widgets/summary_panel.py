@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from textual_widgets import StatusBar, StatusItem
 
 from jira_timesheet.i18n import REDACTED_MONEY, format_eur, format_number, t
+from jira_timesheet.models.booking_category import BookingCategory
 from jira_timesheet.models.settings import DEFAULT_MANUAL_COLOR
 from jira_timesheet.models.timesheet import Timesheet
+from jira_timesheet.services.booking import summarize
+from jira_timesheet.widgets.booking_style import category_color, compact_hours
 
 
-def forecast_items(total_hours: float, hourly_rate: float, anonymized: bool, compact: bool = False) -> list[StatusItem]:
+def forecast_items(
+    total_hours: float,
+    hourly_rate: float,
+    anonymized: bool,
+    compact: bool = False,
+    extra_amount: float = 0.0,
+) -> list[StatusItem]:
     """Forecast-Stunden und, mit Stundensatz, der Forecast-Betrag netto.
 
     Args:
@@ -19,6 +29,7 @@ def forecast_items(total_hours: float, hourly_rate: float, anonymized: bool, com
         hourly_rate: Stundensatz, 0 = kein Betrag.
         anonymized: Betrag zensieren (Screenshot-Modus).
         compact: Stunden und Betrag in einem Eintrag - für die volle Leiste der Jahresansicht.
+        extra_amount: Betrag der Buchungsarten (Rufbereitschaft usw.), der zum Forecast dazukommt.
 
     Returns:
         Die Eintraege fuer die Statusleiste.
@@ -26,7 +37,7 @@ def forecast_items(total_hours: float, hourly_rate: float, anonymized: bool, com
     style = "bold italic"
     items = [StatusItem(t("summary.forecast"), f"{format_number(total_hours)}h", value_style=style)]
     if hourly_rate > 0:
-        netto = total_hours * hourly_rate
+        netto = total_hours * hourly_rate + extra_amount
         money = REDACTED_MONEY if anonymized else format_eur(netto)
         if compact:
             return [StatusItem(t("summary.forecast"), f"{format_number(total_hours)}h / {money}", value_style=style)]
@@ -58,14 +69,20 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
         self._manual_color: str = DEFAULT_MANUAL_COLOR
         # Planungsmodus: offener Rest im Monat, None = keine Planung aktiv.
         self._forecast_rest: float | None = None
+        # Betrag der noch offenen Zusatzplanung (Rufbereitschaft) im Monat.
+        self._forecast_booking_amount: float = 0.0
+        # Buchungsarten mit eigenem Faktor, getrennt ausgewiesen.
+        self._categories: list[BookingCategory] = []
 
-    def set_forecast(self, rest_hours: float | None) -> None:
+    def set_forecast(self, rest_hours: float | None, booking_amount: float = 0.0) -> None:
         """Zeigt Forecast-Stunden und -Betrag (gebucht plus offener Rest) oder blendet sie aus.
 
         Args:
             rest_hours: Offener Rest der Planung im geladenen Monat, None ohne Planung.
+            booking_amount: Betrag der noch offenen Zusatzplanung einer Buchungsart.
         """
         self._forecast_rest = rest_hours
+        self._forecast_booking_amount = booking_amount
         self._aktualisieren()
 
     def on_mount(self) -> None:
@@ -78,15 +95,26 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
         target_hours: float = 0.0,
         hourly_rate: float = 0.0,
         vat_rate: float = 19.0,
+        categories: Sequence[BookingCategory] = (),
     ) -> None:
         """Aktualisiert die Werte aus einem geladenen Timesheet."""
         self._timesheet = timesheet
         self._target_hours = target_hours
         self._hourly_rate = hourly_rate
         self._vat_rate = vat_rate
+        self._categories = list(categories)
         # Frisch geladene (echte) Daten -> Geldbetraege wieder anzeigen.
         self._anonymized = False
         self._aktualisieren()
+
+    def set_categories(self, categories: Sequence[BookingCategory]) -> None:
+        """Hinterlegt die Buchungsarten, ohne neu zu zeichnen.
+
+        Die Leiste gehoert der Ansicht, die gerade vorne steht - die App
+        zeichnet danach ueber ``refresh_timesheet`` neu, wenn der Stundenzettel
+        zu sehen ist.
+        """
+        self._categories = list(categories)
 
     def set_anonymized(self, value: bool) -> None:
         """Schaltet die Zensur der Geldbetraege ein/aus (Screenshot-Modus)."""
@@ -149,9 +177,12 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
         """Stellt die Kennzahlen als Eintraege der Statusleiste zusammen."""
         assert self._timesheet is not None
         ts = self._timesheet
+        # Soll/Ist, Durchschnitt und Differenz nur aus normaler Arbeit - die
+        # Buchungsarten kommen aus einem anderen Topf und stehen daneben.
+        split = summarize(ts.days, self._categories, self._hourly_rate)
         items = [
-            StatusItem(t("summary.workdays"), str(ts.working_days)),
-            StatusItem(t("summary.actual"), f"{format_number(ts.total_hours)}h"),
+            StatusItem(t("summary.workdays"), str(ts.work_days)),
+            StatusItem(t("summary.actual"), f"{format_number(ts.work_hours)}h"),
         ]
 
         # Manueller Anteil nur zeigen, wenn es welchen gibt - sonst bliebe eine
@@ -168,7 +199,7 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
 
         if self._target_hours > 0:
             items.append(StatusItem(t("summary.target"), f"{format_number(self._target_hours)}h"))
-            diff = ts.total_hours - self._target_hours
+            diff = ts.work_hours - self._target_hours
             sign = "+" if diff >= 0 else ""
             items.append(
                 StatusItem(
@@ -179,10 +210,28 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
             )
 
         # Ohne Beschriftung: das Zeichen selbst ist die Beschriftung.
-        items.append(StatusItem("", f"Ø {format_number(ts.average_hours)}{t('summary.avg_suffix')}"))
+        items.append(StatusItem("", f"Ø {format_number(ts.average_work_hours)}{t('summary.avg_suffix')}"))
+
+        for total in split.totals:
+            value = t(
+                "booking.summary",
+                days=total.days,
+                actual=compact_hours(total.actual),
+                billable=compact_hours(total.billable),
+            )
+            if self._hourly_rate > 0:
+                value += f" · {REDACTED_MONEY if self._anonymized else format_eur(total.amount)}"
+            items.append(
+                StatusItem(
+                    total.category.label,
+                    value,
+                    value_style=f"bold {category_color(self, total.category)}",
+                )
+            )
 
         if self._hourly_rate > 0:
-            netto = ts.total_hours * self._hourly_rate
+            # Rechnungssumme ueber alle Toepfe: Arbeit plus Buchungsarten.
+            netto = split.total_amount
             brutto = netto * (1.0 + self._vat_rate / 100.0)
             items.append(
                 StatusItem(
@@ -198,5 +247,12 @@ class SummaryPanel(StatusBar):  # type: ignore[misc]
             )
 
         if self._forecast_rest is not None:
-            items.extend(forecast_items(ts.total_hours + self._forecast_rest, self._hourly_rate, self._anonymized))
+            items.extend(
+                forecast_items(
+                    ts.work_hours + self._forecast_rest,
+                    self._hourly_rate,
+                    self._anonymized,
+                    extra_amount=split.special_amount + self._forecast_booking_amount,
+                )
+            )
         return items

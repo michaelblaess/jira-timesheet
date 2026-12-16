@@ -18,14 +18,18 @@ from textual.widgets import DataTable, Input, Static
 from textual_widgets import SearchInputWithHistory
 
 from jira_timesheet.i18n import format_number, t
+from jira_timesheet.models.booking_category import BookingCategory
 from jira_timesheet.models.export_column import (
+    CATEGORY_KEY,
     DESCRIPTION_KEY,
     ExportColumn,
+    columns_for,
     default_columns,
     visible_keys,
 )
 from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
 from jira_timesheet.services.forecast import open_rest
+from jira_timesheet.widgets.booking_style import category_color, category_tag
 from jira_timesheet.widgets.calendar_view import FORECAST_ARROW, forecast_color
 from jira_timesheet.widgets.resizable_data_table import ResizableDataTable
 
@@ -47,6 +51,7 @@ _COLUMN_LABEL_KEYS = {
     "ticket": "table.col.ticket",
     DESCRIPTION_KEY: "table.col.description",
     "customer": "table.col.customer",
+    CATEGORY_KEY: "table.col.category",
     "hours": "table.col.hours",
     "day_hours": "table.col.day_hours",
 }
@@ -166,10 +171,12 @@ class TimesheetTable(Vertical):
         # Index - der verschiebt sich, sobald eine Spalte ausgeblendet wird.
         self._column_widths: dict[str, int] = dict(column_widths or {})
         self._columns = list(columns) if columns is not None else default_columns()
-        self._visible_keys: list[str] = visible_keys(self._columns)
+        self._visible_keys: list[str] = visible_keys(columns_for(self._columns, has_category=False))
         self._default_customer = default_customer
         self._mark_manual = mark_manual
         self._manual_color = manual_color
+        # Buchungsarten nach Schluessel - fuer Kennzeichen und Farbe der Zeilen.
+        self._categories: dict[str, BookingCategory] = {}
         self._hours_per_day = hours_per_day
         self._jira_host = jira_host.rstrip("/")
         self._row_entries: dict[str, WorklogEntry] = {}
@@ -285,8 +292,16 @@ class TimesheetTable(Vertical):
 
     def set_columns(self, columns: list[ExportColumn]) -> None:
         """Uebernimmt eine geaenderte Spaltenkonfiguration und baut neu auf."""
-        new_visible = visible_keys(columns)
         self._columns = list(columns)
+        self._sync_visible_columns()
+
+    def _sync_visible_columns(self) -> None:
+        """Gleicht die sichtbaren Spalten an Konfiguration und geladenen Monat an.
+
+        "Art" erscheint nur, wenn ein Eintrag des Monats eine Buchungsart traegt.
+        """
+        has_category = self._timesheet is not None and self._timesheet.has_category
+        new_visible = visible_keys(columns_for(self._columns, has_category))
         if new_visible == self._visible_keys:
             return
         self._visible_keys = new_visible
@@ -313,6 +328,7 @@ class TimesheetTable(Vertical):
         """
         self._timesheet = timesheet
         self._missing_days = list(missing_days or [])
+        self._sync_visible_columns()
         self._refresh()
         # Cursor auf den heutigen Tag setzen, sofern dieser gebuchte Stunden
         # hat - bei vollen Monaten findet man "heute" sonst nur durch Scrollen.
@@ -347,6 +363,15 @@ class TimesheetTable(Vertical):
             return
         self._mark_manual = enabled
         self._manual_color = color
+        if self._timesheet is not None:
+            self._refresh()
+
+    def set_categories(self, categories: list[BookingCategory]) -> None:
+        """Uebernimmt die Buchungsarten fuer Kennzeichen und Farbe und zeichnet neu."""
+        by_key = {category.key: category for category in categories}
+        if by_key == self._categories:
+            return
+        self._categories = by_key
         if self._timesheet is not None:
             self._refresh()
 
@@ -604,12 +629,21 @@ class TimesheetTable(Vertical):
             hours_str = Text(format_number(entry.hours), style=manual_style)
 
             if is_last:
-                total = day.total_hours
+                # Nur normale Arbeit zaehlt gegen das Tagessoll. Ein reiner
+                # Bereitschaftstag ist keine Unterdeckung und bleibt gedaempft.
+                total = day.work_hours
                 under_target = total < self._hours_per_day
-                total_style = "bold red" if under_target else "bold"
+                total_style = ("bold red" if under_target else "bold") if day.has_work else "dim"
                 day_total = Text(format_number(total), style=total_style)
             else:
                 day_total = Text("")
+
+            category = self._categories.get(entry.category)
+            if category is not None:
+                # Buchungsart: Stunden und Ticket in der Kennfarbe, damit die
+                # Zeile auch ohne Lesen der Beschreibung auffaellt.
+                manual_style = f"bold {category_color(self, category)}"
+                hours_str = Text(format_number(entry.hours), style=manual_style)
 
             if self._jira_host and entry.ticket:
                 link_style = f"link {self._jira_host}/browse/{entry.ticket}"
@@ -625,8 +659,9 @@ class TimesheetTable(Vertical):
                 "weekday": weekday,
                 "date": date_str,
                 "ticket": ticket_text,
-                DESCRIPTION_KEY: self._description_text(entry.summary, entry.manual),
+                DESCRIPTION_KEY: self._entry_description(entry, category),
                 "customer": Text(entry.customer or self._default_customer, style=manual_style),
+                CATEGORY_KEY: Text(category.label if category is not None else "", style=manual_style),
                 "hours": hours_str,
                 "day_hours": day_total,
             }
@@ -637,7 +672,7 @@ class TimesheetTable(Vertical):
             row_idx += 1
         # Bei aktivem Filter bleibt die Planzeile weg - sie hat weder Ticket noch Beschreibung.
         if day.date in self._forecast and not self._filter_text.strip():
-            row_idx = self._render_plan_row(table, day.date, row_idx, booked=day.total_hours, with_date=False)
+            row_idx = self._render_plan_row(table, day.date, row_idx, booked=day.work_hours, with_date=False)
         return row_idx
 
     def _render_plan_row(
@@ -721,6 +756,16 @@ class TimesheetTable(Vertical):
         if not manual or not self._mark_manual:
             return ""
         return f"bold #{self._manual_color}"
+
+    def _entry_description(self, entry: WorklogEntry, category: BookingCategory | None) -> Text:
+        """Beschreibung eines Eintrags, bei Buchungsart mit farbigem Kennzeichen davor."""
+        if category is None:
+            return self._description_text(entry.summary, entry.manual)
+        text = Text(no_wrap=True, overflow="ellipsis", end="")
+        text.append(category_tag(category, entry.hours), style=f"bold {category_color(self, category)}")
+        if entry.summary:
+            text.append(f"  {entry.summary}")
+        return text
 
     def _description_text(self, summary: str, manual: bool = False) -> Text:
         """Beschreibungs-Zelle: nicht umbrechen, bei Bedarf mit … abschneiden.

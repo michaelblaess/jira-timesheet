@@ -103,6 +103,7 @@ Die Oberfläche bringt Retro-Themes mit. Jede Ansicht ist unten in mehreren davo
 - **Spaltenbreiten ziehen** — Trennlinie im Spaltenkopf mit der Maus ziehen; Doppelklick setzt zurück, die Breiten werden gespeichert. Die Beschreibung füllt sonst automatisch die freie Breite
 - **Manuelle Zeiterfassung** — Zeiten, die nicht in Jira gebucht sind, per Dialog erfassen (`m`), bearbeiten und löschen (`ENTF`); gespeichert in SQLite, farblich markiert in Liste, Excel und PDF
 - **Planungsmodus** - Forecast für die nächsten Arbeitstage in Stundenzettel, Monats- und Jahresansicht (`f`), ohne Wochenenden und Feiertage, nur angezeigt und nie gespeichert
+- **Buchungsarten** - Tickets mit eigenem Faktor auf den Stundensatz, etwa Rufbereitschaft (25 %) oder Notfalleinsatz (200 %). Sie werden in Liste, Kalender, Jahresansicht und Export getrennt ausgewiesen und zählen nicht für Soll, Mehrarbeit und Jahreskontingent. Netto und Brutto bleiben die Rechnungssumme über alle Töpfe
 - **Konfigurierbare Export-Spalten** — jede Spalte an-/abwählbar und frei benennbar (Settings-Tab "Spalten"), inklusive Kunden-Spalte
 - **Monatsansicht** - Monatskalender mit farbcodierten Tageskacheln
 - **Meine Tickets** — Alle offenen Tickets, gruppiert danach, wer gerade am Zug ist: was du selbst bearbeitest, was auf Freigabe wartet, was im Backlog liegt, was zurückzugeben ist und was Jira für fertig hält, obwohl noch Arbeit bleibt. Mit Merkmalen wie "verwaist", "blockiert" oder "Pile of Shame" und einer Liegezeit in echten Arbeitstagen
@@ -338,10 +339,50 @@ Vorbelegung, zum Ändern also zweimal `F` drücken.
 Gespeichert wird nichts, weder in Jira noch im Cache. Die Planung gilt nur bis
 zum Beenden der Anwendung.
 
+Sind Buchungsarten eingerichtet (siehe nächster Abschnitt), plant das Feld
+**Zusätzlich** eine davon neben der Arbeit, etwa eine Rufbereitschaft über die
+Feiertage. Sie zählt jeden Kalendertag, auch Wochenenden und Feiertage, mit den
+Sollstunden je Tag als Verfügbarkeit. Im Kalender steht sie als
+"Plan Rufbereitschaft 8h", der Forecast-Betrag rechnet sie mit ihrem Faktor ein.
+
+### Buchungsarten (Rufbereitschaft, Notfalleinsatz)
+
+Manche Zeiten laufen über einen anderen Topf und einen anderen Satz. Eine
+Rufbereitschaft zu 25 % des Stundensatzes heißt: vier Tage erreichbar kosten so
+viel wie ein Tag Arbeit. Ein Notfalleinsatz kann dagegen den doppelten Satz
+haben. Im Settings-Tab **Buchungsarten** bekommt jede Art einen Namen, einen
+Faktor in Prozent und die Tickets, auf die sie gebucht wird. Alle anderen
+Tickets bleiben normale Arbeit.
+
+Für jede Art legst du fest, was in Jira steht:
+
+- **Umgerechnete Stunden:** Jira enthält schon die Abrechnungsstunden zum
+  Normalsatz. Bei 25 % stehen für einen Tag Bereitschaft 2 h in Jira, das Tool
+  zeigt daraus 8 h Verfügbarkeit. Betrag: gebucht mal Stundensatz.
+- **Tatsächliche Zeit:** Jira enthält die echte Zeit, der Betrag wird mit dem
+  Faktor gerechnet. 3 h Einsatz bei 200 % ergeben 6 Abrechnungsstunden.
+
+Was du dann siehst:
+
+- **Stundenzettel:** die Zeile in der Kennfarbe der Art, vorn ein Kennzeichen
+  wie "Rufbereitschaft (25 %, 8,00h)". Die Tagessumme zählt nur Arbeit.
+- **Monat:** in der Tageskachel "Rufbereitschaft 8h", ohne Soll-Markierung.
+- **Statusleiste:** je Art ein Eintrag mit Tagen, Verfügbarkeit,
+  Abrechnungsstunden und Betrag. Ist, Soll und Durchschnitt nur aus Arbeit,
+  Netto und Brutto über alle Töpfe.
+- **Jahresansicht:** je Monat eine Zeile pro Art, in der Jahressumme ein Eintrag
+  je Art. Das Jahreskontingent zählt nur Arbeit.
+- **Export:** die Spalte "Art", aber nur in Monaten, in denen eine Art
+  vorkommt. Die Stunden im Export sind die gebuchten, also die
+  Abrechnungsstunden bei umgerechneter Buchung.
+
+Manuelle Einträge haben ein Feld **Art**. Damit geht eine Rufbereitschaft auch
+ohne Ticket. Eine dort gewählte Art geht der Ticket-Zuordnung vor.
+
 ### Export-Spalten anpassen
 
-Im Settings-Tab **Spalten** hat jede der acht Spalten (KW, Tag, Datum, Ticket,
-Beschreibung, Kunde, Aufwand, Tagessumme) zwei Häkchen: **Anzeige** steuert die
+Im Settings-Tab **Spalten** hat jede der neun Spalten (KW, Tag, Datum, Ticket,
+Beschreibung, Kunde, Art, Aufwand, Tagessumme) zwei Häkchen: **Anzeige** steuert die
 Listenansicht, **Export** die Excel- und PDF-Datei. Beides ist getrennt
 schaltbar - eine Spalte kann also im Export stehen, ohne die Liste zu füllen.
 

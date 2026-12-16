@@ -8,6 +8,12 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from jira_timesheet.models.booking_category import (
+    BookingCategory,
+    default_categories,
+    parse_categories,
+    parse_ticket_categories,
+)
 from jira_timesheet.models.export_column import ExportColumn, default_columns, parse_columns
 
 logger = logging.getLogger(__name__)
@@ -125,6 +131,10 @@ class Settings:
     default_customer: str = "Vertrieb"
     # Auswahlliste fuer das Kunden-Feld im Dialog fuer manuelle Zeiten.
     customers: list[str] = field(default_factory=lambda: list(DEFAULT_CUSTOMERS))
+    # Buchungsarten mit eigenem Faktor (Rufbereitschaft, Notfalleinsatz) und
+    # welches Ticket zu welcher Art gehoert. Ohne Zuordnung ist alles Arbeit.
+    booking_categories: list[BookingCategory] = field(default_factory=default_categories)
+    ticket_categories: dict[str, str] = field(default_factory=dict)
 
     # --- Ticket-Ansichten ---------------------------------------------
     # Welcher Status welche Rolle hat, ist bewusst Konfiguration und keine
@@ -217,6 +227,8 @@ class Settings:
         "manual_entry_color",
         "default_customer",
         "customers",
+        "booking_categories",
+        "ticket_categories",
         "board_active_status",
         "board_backlog_status",
         "board_handback_status",
@@ -247,6 +259,7 @@ class Settings:
         data: dict[str, object] = {name: getattr(self, name) for name in self._FIELDS}
         # Spalten sind Dataclasses - fuer JSON in Dicts wandeln.
         data["export_columns"] = [column.to_dict() for column in self.export_columns]
+        data["booking_categories"] = [category.to_dict() for category in self.booking_categories]
         return data
 
     @staticmethod
@@ -295,6 +308,8 @@ class Settings:
                 manual_entry_color=normalize_color(str(data.get("manual_entry_color", DEFAULT_MANUAL_COLOR))),
                 default_customer=str(data.get("default_customer", "Vertrieb")),
                 customers=Settings._parse_customers(data.get("customers")),
+                booking_categories=parse_categories(data.get("booking_categories")),
+                ticket_categories=parse_ticket_categories(data.get("ticket_categories")),
                 board_active_status=Settings._parse_str_list(data.get("board_active_status")),
                 board_backlog_status=Settings._parse_str_list(data.get("board_backlog_status")),
                 board_handback_status=Settings._parse_str_list(data.get("board_handback_status")),

@@ -10,12 +10,13 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Label, Static
+from textual.widgets import Button, Input, Label, Select, Static
 from textual_widgets import DatePickerScreen
 
 from jira_timesheet.i18n import format_number, t
+from jira_timesheet.models.booking_category import BookingCategory
 from jira_timesheet.services.duration import parse_hours
-from jira_timesheet.services.forecast import ForecastPlan
+from jira_timesheet.services.forecast import BookingPlan, ForecastPlan
 
 
 def parse_date(raw: str) -> date | None:
@@ -69,8 +70,15 @@ class ForecastScreen(ModalScreen[ForecastPlan | None]):
         padding: 1 1;
     }
 
-    ForecastScreen .forecast-row Input {
+    ForecastScreen .forecast-row Input,
+    ForecastScreen .forecast-row Select {
         width: 1fr;
+    }
+
+    ForecastScreen .forecast-hint {
+        color: $text-muted;
+        padding: 0 1;
+        height: auto;
     }
 
     ForecastScreen .forecast-row .forecast-pick {
@@ -100,12 +108,24 @@ class ForecastScreen(ModalScreen[ForecastPlan | None]):
         Binding("ctrl+s", "show", "Ctrl+S"),
     ]
 
-    def __init__(self, start: date, end: date, hours_per_day: float, last_day_hours: float | None = None) -> None:
+    def __init__(
+        self,
+        start: date,
+        end: date,
+        hours_per_day: float,
+        last_day_hours: float | None = None,
+        categories: list[BookingCategory] | None = None,
+        booking: BookingPlan | None = None,
+        availability_per_day: float = 8.0,
+    ) -> None:
         super().__init__()
         self._start = start
         self._end = end
         self._hours_per_day = hours_per_day
         self._last_day_hours = last_day_hours
+        self._categories = list(categories or [])
+        self._booking = booking
+        self._availability = availability_per_day
 
     def compose(self) -> ComposeResult:
         """Baut Titel, Eingabefelder und Buttonleiste."""
@@ -126,10 +146,54 @@ class ForecastScreen(ModalScreen[ForecastPlan | None]):
                 yield Label(t("forecast.last_day"))
                 last = "" if self._last_day_hours is None else format_number(self._last_day_hours)
                 yield Input(value=last, placeholder=t("forecast.last_day_ph"), id="forecast-last")
+            if self._categories:
+                yield from self._booking_rows()
             yield Static("", id="forecast-error")
             with Horizontal(id="forecast-buttons"):
                 yield Button(t("forecast.btn_show"), variant="primary", id="forecast-show")
                 yield Button(t("common.btn_cancel"), variant="default", id="forecast-cancel")
+
+    def _booking_rows(self) -> ComposeResult:
+        """Zusaetzliche Planung einer Buchungsart (Rufbereitschaft usw.)."""
+        booking = self._booking
+        keys = {category.key for category in self._categories}
+        selected = booking.category if booking is not None and booking.category in keys else ""
+        options = [(t("forecast.booking_none"), "")]
+        options += [(category.label, category.key) for category in self._categories]
+        with Horizontal(classes="forecast-row"):
+            yield Label(t("forecast.booking"))
+            yield Select(options, value=selected, allow_blank=False, id="forecast-booking")
+        with Horizontal(classes="forecast-row"):
+            yield Label(t("forecast.booking_start"))
+            start = f"{booking.start:%d.%m.%Y}" if booking is not None else ""
+            yield Input(value=start, placeholder="TT.MM.JJJJ", id="forecast-booking-start")
+        with Horizontal(classes="forecast-row"):
+            yield Label(t("forecast.booking_end"))
+            end = f"{booking.end:%d.%m.%Y}" if booking is not None else ""
+            yield Input(value=end, placeholder="TT.MM.JJJJ", id="forecast-booking-end")
+        yield Static(
+            t("forecast.booking_hint", hours=format_number(self._availability)),
+            classes="forecast-hint",
+        )
+
+    def _read_booking(self) -> BookingPlan | None | str:
+        """Liest die Zusatzplanung.
+
+        Returns:
+            Den Plan, None ohne Zusatzplanung, oder einen Fehlertext.
+        """
+        if not self._categories:
+            return None
+        value = self.query_one("#forecast-booking", Select).value
+        if not isinstance(value, str) or not value:
+            return None
+        start = parse_date(self.query_one("#forecast-booking-start", Input).value)
+        end = parse_date(self.query_one("#forecast-booking-end", Input).value)
+        if start is None or end is None:
+            return t("forecast.err_booking_date")
+        if end < start:
+            return t("forecast.err_range")
+        return BookingPlan(value, start, end, self._availability)
 
     def on_mount(self) -> None:
         """Fokus auf das Enddatum - der Start ist meist schon richtig."""
@@ -187,7 +251,12 @@ class ForecastScreen(ModalScreen[ForecastPlan | None]):
                 self._show_error(t("forecast.err_last_hours"))
                 return
 
-        self.dismiss(ForecastPlan(start, end, hours, last_hours))
+        booking = self._read_booking()
+        if isinstance(booking, str):
+            self._show_error(booking)
+            return
+
+        self.dismiss(ForecastPlan(start, end, hours, last_hours, booking))
 
     def _show_error(self, message: str) -> None:
         """Zeigt eine Fehlermeldung unter den Feldern."""

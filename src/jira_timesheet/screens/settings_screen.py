@@ -8,12 +8,20 @@ from pathlib import Path
 
 from textual import on, work
 from textual.app import ComposeResult
-from textual.containers import Horizontal, VerticalScroll
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Checkbox, Input, Label, Select, Static, TabPane
 from textual_widgets import BaseSettingsScreen
 from textual_widgets.keymap import KeymapStyle
 
 from jira_timesheet.i18n import t
+from jira_timesheet.models.booking_category import (
+    BookingCategory,
+    JiraHours,
+    format_percent,
+    normalize_ticket,
+    parse_categories,
+    parse_ticket_categories,
+)
 from jira_timesheet.models.export_column import COLUMN_DEFAULTS, ExportColumn, default_label, parse_columns
 from jira_timesheet.models.settings import (
     DEFAULT_CUSTOMERS,
@@ -47,6 +55,52 @@ def _keymap_style_options() -> list[tuple[str, str]]:
         (t("settings.keymap_style_classic"), KeymapStyle.CLASSIC.value),
         (t("settings.keymap_style_function_keys"), KeymapStyle.FUNCTION_KEYS.value),
     ]
+
+
+def _jira_hours_options() -> list[tuple[str, str]]:
+    """Auswahl, was die Jira-Stunden einer Buchungsart bedeuten."""
+    return [
+        (t("settings.booking_jira_billable"), JiraHours.BILLABLE.value),
+        (t("settings.booking_jira_actual"), JiraHours.ACTUAL.value),
+    ]
+
+
+def parse_percent(text: str) -> float | None:
+    """Liest eine Prozentangabe ("25", "25 %", "12,5") als Faktor.
+
+    Returns:
+        Faktor (0.25 fuer "25"), None bei leerer, ungueltiger oder nicht
+        positiver Eingabe.
+    """
+    cleaned = text.replace("%", "").strip().replace(",", ".")
+    if not cleaned:
+        return None
+    try:
+        percent = float(cleaned)
+    except ValueError:
+        return None
+    return percent / 100 if percent > 0 else None
+
+
+def split_tickets(text: str) -> list[str]:
+    """Zerlegt eine Ticketliste an Komma und Leerraum, normalisiert, ohne Dubletten."""
+    tickets: list[str] = []
+    for part in text.replace(",", " ").split():
+        ticket = normalize_ticket(part)
+        if ticket and ticket not in tickets:
+            tickets.append(ticket)
+    return tickets
+
+
+def _category_key(label: str, taken: set[str]) -> str:
+    """Bildet einen festen Schluessel fuer eine neue Buchungsart aus dem Namen."""
+    base = "".join(ch if ch.isalnum() else "-" for ch in label.lower()).strip("-") or "art"
+    key = base
+    number = 2
+    while key in taken:
+        key = f"{base}-{number}"
+        number += 1
+    return key
 
 
 class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
@@ -117,6 +171,17 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
         width: 9;
         color: $text-muted;
         text-style: bold;
+    }
+
+    SettingsScreen .cat-block {
+        height: auto;
+        margin-top: 1;
+        padding: 0 1;
+        border: round $surface-lighten-2;
+    }
+
+    SettingsScreen #btn-add-category {
+        margin-top: 1;
     }
 
     SettingsScreen #budget-row Input {
@@ -315,6 +380,16 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
                         placeholder=default_label(column.key),
                         id=f"set-col-label-{index}",
                     )
+
+        with TabPane(t("settings.tab_booking"), id="settings-tab-booking"), VerticalScroll():
+            yield Static(t("settings.booking_hint"), classes="hint")
+            tickets = self._tickets_by_category()
+            # Schluessel je Block, in Reihenfolge der Ids; None = neu angelegt.
+            self._category_keys: list[str | None] = []
+            for category in parse_categories(self._settings.get("booking_categories")):
+                yield self._category_block(len(self._category_keys), category, tickets.get(category.key, []))
+                self._category_keys.append(category.key)
+            yield Button(t("settings.booking_add"), id="btn-add-category")
 
         with TabPane(t("settings.tab_calc"), id="settings-tab-calc"), VerticalScroll():
             with Horizontal(classes="settings-row"):
@@ -573,6 +648,108 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
             icon.tooltip = tip
             yield icon
 
+    def _icon_label(self, label_text: str, tip: str) -> Horizontal:
+        """Wie ``_label_with_icon``, aber als fertiges Widget zum Mounten."""
+        icon = Static(t("settings.info_icon"), classes="info-icon")
+        icon.tooltip = tip
+        return Horizontal(Label(label_text), icon, classes="label-with-icon")
+
+    def _tickets_by_category(self) -> dict[str, list[str]]:
+        """Zugeordnete Tickets je Buchungsart aus dem Settings-Dict."""
+        result: dict[str, list[str]] = {}
+        for ticket, key in parse_ticket_categories(self._settings.get("ticket_categories")).items():
+            result.setdefault(key, []).append(ticket)
+        return result
+
+    def _category_block(self, index: int, category: BookingCategory | None, tickets: list[str]) -> Vertical:
+        """Baut den Block einer Buchungsart (Name, Faktor, Jira-Stunden, Tickets).
+
+        Args:
+            index: Laufende Nummer fuer die Widget-Ids.
+            category: Bestehende Art oder None fuer einen leeren Block.
+            tickets: Zugeordnete Tickets.
+
+        Returns:
+            Der Block als Widget, fuer compose und fuer mount gleichermassen.
+        """
+        mode = category.jira_hours.value if category is not None else JiraHours.ACTUAL.value
+        return Vertical(
+            Horizontal(
+                self._icon_label(t("settings.booking_label"), t("settings.booking_label_tip")),
+                Input(value=category.label if category is not None else "", id=f"set-cat-label-{index}"),
+                classes="settings-row",
+            ),
+            Horizontal(
+                self._icon_label(t("settings.booking_factor"), t("settings.booking_factor_tip")),
+                Input(
+                    value=format_percent(category.factor) if category is not None else "",
+                    placeholder="25",
+                    id=f"set-cat-factor-{index}",
+                ),
+                classes="settings-row",
+            ),
+            Horizontal(
+                self._icon_label(t("settings.booking_jira"), t("settings.booking_jira_tip")),
+                Select(_jira_hours_options(), value=mode, allow_blank=False, id=f"set-cat-jira-{index}"),
+                classes="settings-row",
+            ),
+            Horizontal(
+                self._icon_label(t("settings.booking_tickets"), t("settings.booking_tickets_tip")),
+                Input(value=", ".join(tickets), placeholder="ABC-123, ABC-456", id=f"set-cat-tickets-{index}"),
+                classes="settings-row",
+            ),
+            classes="cat-block",
+        )
+
+    @on(Button.Pressed, "#btn-add-category")
+    async def _on_add_category(self) -> None:
+        """Haengt einen leeren Block fuer eine neue Buchungsart an."""
+        button = self.query_one("#btn-add-category", Button)
+        if button.parent is None:
+            return
+        index = len(self._category_keys)
+        self._category_keys.append(None)
+        block = self._category_block(index, None, [])
+        # Erst nach dem Einhaengen gibt es das Namensfeld - ohne await fand
+        # query_one es nicht, und der Fehler landete im Absturzdialog.
+        await button.parent.mount(block, before=button)
+        block.scroll_visible()
+        self.set_focus(self.query_one(f"#set-cat-label-{index}", Input))
+
+    def _collect_booking(self, settings: dict[str, object]) -> None:
+        """Liest Buchungsarten und Ticket-Zuordnung aus den Bloecken.
+
+        Ein Block ohne Namen gilt als entfernt. Ein Block mit ungueltigem
+        Faktor wird ebenfalls verworfen - eine Art ohne Faktor koennte nichts
+        rechnen. Steht ein Ticket in mehreren Bloecken, gilt der letzte.
+        """
+        categories: list[dict[str, object]] = []
+        assignment: dict[str, str] = {}
+        taken = {key for key in self._category_keys if key}
+        # Felder ohne eigenes Eingabefeld (Kennfarbe) aus dem gespeicherten Stand uebernehmen.
+        stored = {c.key: c for c in parse_categories(self._settings.get("booking_categories"))}
+        for index, stored_key in enumerate(self._category_keys):
+            label = self.query_one(f"#set-cat-label-{index}", Input).value.strip()
+            factor = parse_percent(self.query_one(f"#set-cat-factor-{index}", Input).value)
+            if not label or factor is None:
+                continue
+            key = stored_key or _category_key(label, taken)
+            taken.add(key)
+            mode = self.query_one(f"#set-cat-jira-{index}", Select).value
+            categories.append(
+                BookingCategory(
+                    key=key,
+                    label=label,
+                    factor=factor,
+                    jira_hours=JiraHours(mode) if isinstance(mode, str) else JiraHours.ACTUAL,
+                    color=stored[key].color if key in stored else "",
+                ).to_dict()
+            )
+            for ticket in split_tickets(self.query_one(f"#set-cat-tickets-{index}", Input).value):
+                assignment[ticket] = key
+        settings["booking_categories"] = categories
+        settings["ticket_categories"] = assignment
+
     def storage_paths(self) -> list[tuple[str, Path]]:
         """Speicherort-Tab: settings.json, Worklog-Cache, manuelle Zeiten, Zustimmung."""
         paths: list[tuple[str, Path]] = [
@@ -609,6 +786,7 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
         settings["mark_manual_entries"] = self.query_one("#set-mark-manual", Checkbox).value
         settings["manual_entry_color"] = normalize_color(self.query_one("#set-manual-color", Input).value)
         settings["export_columns"] = self._collect_columns()
+        self._collect_booking(settings)
 
         state_value = self.query_one("#set-federal-state", Select).value
         if isinstance(state_value, str):

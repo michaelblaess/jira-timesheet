@@ -38,6 +38,7 @@ from textual_widgets import (
 
 from jira_timesheet import __author__, __version__, __year__, keymap
 from jira_timesheet.i18n import REDACTED_MONEY, current_language, format_eur, format_number, t
+from jira_timesheet.models.booking_category import BookingCategory, parse_categories, parse_ticket_categories
 from jira_timesheet.models.export_column import parse_columns
 from jira_timesheet.models.export_format import DEFAULT_FORMAT, format_for_path
 from jira_timesheet.models.settings import Settings, normalize_color
@@ -46,8 +47,15 @@ from jira_timesheet.models.timesheet import Timesheet, WorklogEntry
 from jira_timesheet.screens.keymap_screen import KeymapScreen
 from jira_timesheet.screens.manual_entry_screen import ManualEntryResult
 from jira_timesheet.services.anonymizer import FAKE_EMAIL, FAKE_HOST
+from jira_timesheet.services.booking import BookingResolver
 from jira_timesheet.services.cache_service import CacheService
-from jira_timesheet.services.forecast import ForecastPlan, build_forecast, rest_in_month, total_rest
+from jira_timesheet.services.forecast import (
+    ForecastPlan,
+    build_booking_forecast,
+    build_forecast,
+    rest_in_month,
+    total_rest,
+)
 from jira_timesheet.services.holiday_service import HolidayService
 from jira_timesheet.services.jira_client import JiraClient, JiraClientError
 from jira_timesheet.services.manual_entry_service import ManualEntry, ManualEntryService
@@ -66,6 +74,7 @@ from jira_timesheet.services.ticket_board_loader import (
     load_statistics,
 )
 from jira_timesheet.services.timesheet_service import TimesheetService
+from jira_timesheet.widgets.booking_style import category_color, compact_hours
 from jira_timesheet.widgets.calendar_view import CalendarView
 from jira_timesheet.widgets.config_panel import ConfigPanel
 from jira_timesheet.widgets.new_tickets_panel import NewTicketsPanel
@@ -406,6 +415,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
 
         self._write_log(t("log.ready", shortcut=self._key_hint("refresh")))
         self._log_theme()
+        self._apply_booking_categories()
         self._log_keymap_problems()
 
         if not self._settings.jira_host or not self._settings.jira_token:
@@ -733,6 +743,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 date_from=config.date_from,
                 date_to=config.date_to,
             )
+            # Buchungsart eintragen, solange die echten Ticketnummern da sind -
+            # die Zensur fuer Screenshots ersetzt sie spaeter.
+            self._booking_resolver().assign(self._timesheet.days)
 
             holiday_svc = HolidayService(self._settings.federal_state)
             worked_dates = {e.date for e in entries}
@@ -767,6 +780,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 target_hours=target_hours,
                 hourly_rate=self._settings.hourly_rate,
                 vat_rate=self._settings.vat_rate,
+                categories=self._settings.booking_categories,
             )
             if background:
                 # update_timesheet hinterlegt die Zahlen UND zeigt sie an.
@@ -1039,6 +1053,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
         # Merkmale nach der alten Regel - falsch, ohne dass man es sieht.
         board_before = self._board_fingerprint()
         year_before = self._year_fingerprint()
+        booking_before = self._booking_fingerprint()
 
         for key, value in new_settings.items():
             if not hasattr(self._settings, key):
@@ -1047,6 +1062,10 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             # Farbe als Rohtext - beides hier in die typisierte Form bringen.
             if key == "export_columns":
                 self._settings.export_columns = parse_columns(value)
+            elif key == "booking_categories":
+                self._settings.booking_categories = parse_categories(value)
+            elif key == "ticket_categories":
+                self._settings.ticket_categories = parse_ticket_categories(value)
             elif key == "manual_entry_color":
                 self._settings.manual_entry_color = normalize_color(str(value))
             else:
@@ -1056,6 +1075,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
         config = self.query_one("#config-panel", ConfigPanel)
         config.refresh_display()
         self._apply_manual_marking()
+        if self._booking_fingerprint() != booking_before:
+            self._apply_booking_categories()
         # Erst die Merkliste ins Widget, dann pruefen: _invalidate_boards
         # loest den Neu-Abruf aus und braucht die gewaehlte Person.
         with contextlib.suppress(Exception):
@@ -1094,6 +1115,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             settings.federal_state,
             settings.vacation_days,
             settings.hourly_rate,
+            self._booking_fingerprint(),
             settings.vat_rate,
             settings.max_yearly_hours,
         )
@@ -1132,6 +1154,55 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 for member in settings.team_members
             ),
         )
+
+    def _booking_resolver(self) -> BookingResolver:
+        """Zuordnung der Buchungsarten nach den aktuellen Einstellungen."""
+        return BookingResolver(self._settings.booking_categories, self._settings.ticket_categories)
+
+    def _booking_fingerprint(self) -> tuple[object, ...]:
+        """Alles, was die Buchungsart eines Eintrags oder ihre Anzeige bestimmt."""
+        return (
+            tuple(self._settings.booking_categories),
+            tuple(sorted(self._settings.ticket_categories.items())),
+        )
+
+    def _apply_booking_categories(self) -> None:
+        """Ordnet den geladenen Monat neu zu und zeichnet Tabelle, Kalender und Leiste neu.
+
+        Laeuft beim Start und nach einer Aenderung der Buchungsarten oder der
+        Ticket-Zuordnung. Ohne geladenen Monat werden nur die Arten an die
+        Widgets gegeben.
+        """
+        categories = self._settings.booking_categories
+        resolver = self._booking_resolver()
+        for ticket, key in resolver.unknown_assignments().items():
+            self._write_log(t("log.booking_unknown", ticket=ticket, category=key))
+        with contextlib.suppress(Exception):
+            self.query_one("#summary-panel", SummaryPanel).set_categories(categories)
+        if self._timesheet is not None:
+            resolver.assign(self._timesheet.days)
+            # Die Widgets halten im Screenshot-Modus eine zensierte Kopie - die
+            # traegt noch die alte Zuordnung und wird deshalb neu gebaut.
+            self._reload_month_views()
+        with contextlib.suppress(Exception):
+            self.query_one("#timesheet-table", TimesheetTable).set_categories(categories)
+        with contextlib.suppress(Exception):
+            self.query_one("#calendar-view", CalendarView).set_categories(categories)
+        self._restore_summary()
+
+    def _reload_month_views(self) -> None:
+        """Gibt den geladenen Monat erneut an Tabelle und Kalender, zensiert falls noetig."""
+        if self._timesheet is None:
+            return
+        anzeige = self._timesheet
+        if self._anonymized:
+            from jira_timesheet.services.anonymizer import anonymize_timesheet
+
+            anzeige = anonymize_timesheet(self._timesheet)
+        with contextlib.suppress(Exception):
+            self.query_one("#timesheet-table", TimesheetTable).load_timesheet(anzeige, missing_days=self._missing_days)
+        with contextlib.suppress(Exception):
+            self.query_one("#calendar-view", CalendarView).load_timesheet(anzeige, missing_days=self._missing_days)
 
     def _apply_manual_marking(self) -> None:
         """Uebernimmt geaenderte Anzeige-Einstellungen in Tabelle und Kennzahlen."""
@@ -1223,6 +1294,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 default_date=default_date or self._config_panel_date_from(),
                 default_customer=self._settings.default_customer,
                 customers=self._customer_options(),
+                categories=self._settings.booking_categories,
             ),
             callback=self._on_manual_entry_saved,
         )
@@ -1413,7 +1485,15 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             end = max(start, config.date_to)
             per_day, last_day = self._settings.hours_per_day, None
         self.push_screen(
-            ForecastScreen(start=start, end=end, hours_per_day=per_day, last_day_hours=last_day),
+            ForecastScreen(
+                start=start,
+                end=end,
+                hours_per_day=per_day,
+                last_day_hours=last_day,
+                categories=self._settings.booking_categories,
+                booking=last.booking if last is not None else None,
+                availability_per_day=self._settings.hours_per_day,
+            ),
             callback=self._on_forecast_chosen,
         )
 
@@ -1423,7 +1503,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             return
         self._forecast_plan = plan
         forecast = self._apply_forecast()
-        if not forecast:
+        if not forecast and not self._booking_forecast():
             self._forecast_plan = None
             self._apply_forecast()
             self.notify(t("notify.forecast_empty"), severity="warning")
@@ -1436,16 +1516,72 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 planned=format_number(total_rest(forecast, self._booked_by_day())),
             )
         )
+        booking_line = self._booking_forecast_summary()
+        if booking_line:
+            self._write_log(booking_line)
         summary = self._forecast_month_summary(forecast)
         if summary:
             self._write_log(summary)
             self.notify(summary)
 
+    def _planned_category(self) -> BookingCategory | None:
+        """Buchungsart der Zusatzplanung, None ohne Zusatzplanung."""
+        plan = self._forecast_plan
+        if plan is None or plan.booking is None:
+            return None
+        return next((c for c in self._settings.booking_categories if c.key == plan.booking.category), None)
+
+    def _booking_forecast(self) -> dict[date, float]:
+        """Geplante tatsaechliche Zeit der Zusatzplanung je Tag."""
+        plan = self._forecast_plan
+        if plan is None or plan.booking is None or self._planned_category() is None:
+            return {}
+        return build_booking_forecast(plan.booking, date.today())
+
+    def _booking_booked_by_day(self) -> dict[date, float]:
+        """Schon gebuchte tatsaechliche Zeit der geplanten Buchungsart je Tag."""
+        category = self._planned_category()
+        if category is None or self._timesheet is None:
+            return {}
+        booked: dict[date, float] = {}
+        for day in self._timesheet.days:
+            hours = sum(e.hours for e in day.entries if e.category == category.key)
+            if hours > 0:
+                booked[day.date] = category.actual_hours(hours)
+        return booked
+
+    def _booking_rest_amount(self, year: int, month: int | None = None) -> float:
+        """Betrag der noch offenen Zusatzplanung im Monat bzw. im ganzen Jahr."""
+        category = self._planned_category()
+        if category is None:
+            return 0.0
+        forecast = self._booking_forecast()
+        booked = self._booking_booked_by_day()
+        months = [month] if month is not None else list(range(1, 13))
+        rest = sum(rest_in_month(forecast, booked, year, m) for m in months)
+        return round(category.amount_for_actual(rest, self._settings.hourly_rate), 2)
+
+    def _booking_forecast_summary(self) -> str:
+        """Logzeile zur Zusatzplanung, leer ohne Zusatzplanung."""
+        category = self._planned_category()
+        forecast = self._booking_forecast()
+        if category is None or not forecast:
+            return ""
+        rest = total_rest(forecast, self._booking_booked_by_day())
+        return t(
+            "log.forecast_booking",
+            label=category.label,
+            days=len(forecast),
+            hours=format_number(rest),
+            billable=format_number(rest * category.factor),
+        )
+
     def _booked_by_day(self) -> dict[date, float]:
         """Gebuchte Stunden je Tag aus dem geladenen Monat."""
         if self._timesheet is None:
             return {}
-        return {day.date: day.total_hours for day in self._timesheet.days}
+        # Nur normale Arbeit - die Arbeitsplanung fuellt nicht mit Rufbereitschaft auf.
+        return {day.date: day.work_hours for day in self._timesheet.days}
 
     def _apply_forecast(self) -> dict[date, float]:
         """Gibt den Tagesplan an Kalender, Statusleiste und Footer weiter."""
@@ -1456,14 +1592,20 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 HolidayService(self._settings.federal_state).is_workday,
                 date.today(),
             )
+        category = self._planned_category()
+        booking_plan = {d: (category, hours) for d, hours in self._booking_forecast().items()} if category else {}
         with contextlib.suppress(Exception):
-            self.query_one("#calendar-view", CalendarView).set_forecast(forecast)
+            cal = self.query_one("#calendar-view", CalendarView)
+            cal.set_booking_forecast(booking_plan)
+            cal.set_forecast(forecast)
         rest: float | None = None
+        booking_amount = 0.0
         if self._forecast_plan is not None and self._timesheet is not None:
             month = self._timesheet.date_from
             rest = rest_in_month(forecast, self._booked_by_day(), month.year, month.month)
+            booking_amount = self._booking_rest_amount(month.year, month.month)
         with contextlib.suppress(Exception):
-            self.query_one("#summary-panel", SummaryPanel).set_forecast(rest)
+            self.query_one("#summary-panel", SummaryPanel).set_forecast(rest, booking_amount)
         with contextlib.suppress(Exception):
             self.query_one("#timesheet-table", TimesheetTable).set_forecast(forecast)
         self._apply_forecast_to_year(forecast)
@@ -1600,15 +1742,31 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                     value_style="bold red" if diff < 0 else "bold green",
                 )
             )
+        for total in panel.booking_totals:
+            value = f"{compact_hours(total.actual)} ({compact_hours(total.billable)})"
+            if self._settings.hourly_rate > 0:
+                value += f" · {REDACTED_MONEY if self._anonymized else format_eur(total.amount)}"
+            items.append(
+                StatusItem(
+                    total.category.label,
+                    value,
+                    value_style=f"bold {category_color(panel, total.category)}",
+                )
+            )
         if self._settings.hourly_rate > 0:
-            netto = panel.total_hours * self._settings.hourly_rate
+            # Rechnungssumme ueber alle Toepfe.
+            netto = panel.total_hours * self._settings.hourly_rate + panel.total_booking_amount
             brutto = netto * (1.0 + self._settings.vat_rate / 100.0)
             items.append(StatusItem(t("summary.net"), REDACTED_MONEY if self._anonymized else format_eur(netto)))
             items.append(StatusItem(t("summary.gross"), REDACTED_MONEY if self._anonymized else format_eur(brutto)))
         if self._forecast_plan is not None:
             items.extend(
                 forecast_items(
-                    panel.total_hours + panel.total_plan, self._settings.hourly_rate, self._anonymized, compact=True
+                    panel.total_hours + panel.total_plan,
+                    self._settings.hourly_rate,
+                    self._anonymized,
+                    compact=True,
+                    extra_amount=panel.total_booking_amount + self._booking_rest_amount(panel.year),
                 )
             )
         summary.show_items(items)
@@ -1659,6 +1817,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
 
             cached_count = 0
             fetched_count = 0
+            resolver = self._booking_resolver()
 
             for month in range(1, 13):
                 first = date(year, month, 1)
@@ -1698,9 +1857,12 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 # action_refresh) - sonst fehlen sie in der Jahressumme.
                 entries = entries + self._manual_entries.worklogs_between(first, last)
 
-                actual = sum(e.hours for e in entries)
-                manual = sum(e.hours for e in entries if e.manual)
-                worked_dates = len({e.date for e in entries})
+                # Buchungsarten herausrechnen - Soll, Kontingent und Mehrarbeit
+                # sehen nur normale Arbeit, die Toepfe stehen getrennt daneben.
+                booking = resolver.split_entries(entries, self._settings.hourly_rate)
+                actual = booking.work_hours
+                manual = sum(e.hours for e in entries if e.manual and not e.category)
+                worked_dates = len({e.date for e in entries if not e.category})
 
                 month_data[month] = {
                     "actual": actual,
@@ -1708,6 +1870,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                     "target": target_h,
                     "working_days": worked_dates,
                     "target_days": target_days,
+                    "booking": booking.totals,
                 }
 
                 self._write_log(

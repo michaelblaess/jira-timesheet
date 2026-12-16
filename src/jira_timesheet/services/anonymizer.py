@@ -130,6 +130,9 @@ def anonymize_timesheet(timesheet: Timesheet) -> Timesheet:
                     created=entry.created,
                     updated=entry.updated,
                     total_logged=entry.total_logged,
+                    # Die Buchungsart haengt an der echten Ticketnummer und
+                    # muss deshalb hier mitwandern - die neue kennt niemand.
+                    category=entry.category,
                 )
             )
 

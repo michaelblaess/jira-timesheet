@@ -9,6 +9,7 @@ danach nur noch befuellt (kein Ab- und Anmontieren beim Aktualisieren).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
@@ -20,6 +21,8 @@ from textual.widgets import Static
 
 from jira_timesheet.i18n import REDACTED_MONEY, format_eur, format_number, t
 from jira_timesheet.models.settings import DEFAULT_MANUAL_COLOR
+from jira_timesheet.services.booking import CategoryTotal, merge_totals
+from jira_timesheet.widgets.booking_style import category_color, compact_hours
 from jira_timesheet.widgets.calendar_view import forecast_color
 from jira_timesheet.widgets.overtime import format_delta, hours_bar, is_over, over_color
 
@@ -55,9 +58,11 @@ class MonthTile(Widget):
         mark_manual: bool = True,
         manual_color: str = DEFAULT_MANUAL_COLOR,
         plan_hours: float = 0.0,
+        booking: Sequence[CategoryTotal] = (),
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self._booking = tuple(booking)
         self._plan = plan_hours
         self._month = month
         self._year = year
@@ -84,6 +89,7 @@ class MonthTile(Widget):
         mark_manual: bool,
         manual_color: str,
         plan_hours: float = 0.0,
+        booking: Sequence[CategoryTotal] = (),
     ) -> None:
         """Uebernimmt neue Zahlen in eine bereits montierte Kachel.
 
@@ -110,7 +116,10 @@ class MonthTile(Widget):
                 Farbe der Markierung (Hex ohne Raute).
             plan_hours:
                 Offener Rest des Planungsmodus in diesem Monat, 0 ohne Planung.
+            booking:
+                Summen der Buchungsarten (Rufbereitschaft usw.) in diesem Monat.
         """
+        self._booking = tuple(booking)
         self._plan = plan_hours
         self._year = year
         self._actual = actual_hours
@@ -166,12 +175,19 @@ class MonthTile(Widget):
             days = t("year.month_days", days=self._working_days, target=self._target_days)
             text.append(f"▸ {days}", style="dim")
             self._append_manual(text)
+            self._append_booking(text)
 
         elif self._actual > 0:
             text.append(f"{name}\n", style="bold")
             text.append(f"{format_number(self._actual, 1)}h\n", style="bold yellow")
             text.append(f"▸ {t('year.month_days_single', days=self._working_days)}", style="dim")
             self._append_manual(text)
+            self._append_booking(text)
+
+        elif self._booking:
+            # Nur Rufbereitschaft o.ae., keine normale Arbeit (Monat ohne Soll).
+            text.append(f"{name}", style="bold")
+            self._append_booking(text)
 
         elif self._target > 0 and self._plan > 0:
             # Monat ohne Buchung, aber mit Planung (z.B. Januar bei einem Plan ueber den Jahreswechsel).
@@ -218,6 +234,15 @@ class MonthTile(Widget):
         text.append("▒" * planned, style=forecast_color(self))
         text.append("░" * (length - booked - planned), style="dim")
         return text
+
+    def _append_booking(self, text: Text) -> None:
+        """Haengt je Buchungsart die tatsaechliche Zeit in ihrer Kennfarbe an."""
+        for total in self._booking:
+            text.append("\n▸ ", style="dim")
+            text.append(
+                f"{total.category.label} {compact_hours(total.actual)}",
+                style=f"bold {category_color(self, total.category)}",
+            )
 
     def _append_manual(self, text: Text) -> None:
         """Haengt den manuell erfassten Anteil an - nur wenn es einen gibt."""
@@ -343,6 +368,16 @@ class YearPanel(Vertical):
         return sum(float(data.get("actual", 0.0)) for data in self._month_data.values())
 
     @property
+    def booking_totals(self) -> list[CategoryTotal]:
+        """Summen der Buchungsarten ueber das ganze Jahr."""
+        return merge_totals(data.get("booking", ()) for data in self._month_data.values())
+
+    @property
+    def total_booking_amount(self) -> float:
+        """Betrag aller Buchungsarten ueber das Jahr."""
+        return round(sum(total.amount for total in self.booking_totals), 2)
+
+    @property
     def total_manual(self) -> float:
         """Summe des manuell erfassten Anteils."""
         return sum(float(data.get("manual", 0.0)) for data in self._month_data.values())
@@ -425,6 +460,7 @@ class YearPanel(Vertical):
                 mark_manual=self._mark_manual,
                 manual_color=self._manual_color,
                 plan_hours=self._plan.get(month, 0.0),
+                booking=data.get("booking", ()),
             )
         summary = self.query_one("#year-summary", Static)
         summary.update(Text(self._message, style="dim") if self._message else self._build_summary())
@@ -477,8 +513,22 @@ class YearPanel(Vertical):
             plan_style = f"bold italic {forecast_color(self)}"
             text.append(f"{format_number(total_actual + self.total_plan, 1)}h", style=plan_style)
 
+        for total in self.booking_totals:
+            text.append("  |  ", style="dim")
+            text.append(f"{total.category.label}: ", style="dim")
+            text.append(
+                t(
+                    "booking.summary",
+                    days=total.days,
+                    actual=compact_hours(total.actual),
+                    billable=compact_hours(total.billable),
+                ),
+                style=f"bold {category_color(self, total.category)}",
+            )
+
         if self._hourly_rate > 0:
-            netto = total_actual * self._hourly_rate
+            # Rechnungssumme ueber alle Toepfe: Arbeit plus Buchungsarten.
+            netto = total_actual * self._hourly_rate + self.total_booking_amount
             brutto = netto * (1.0 + self._vat_rate / 100.0)
             netto_str = REDACTED_MONEY if self._anonymized else format_eur(netto)
             brutto_str = REDACTED_MONEY if self._anonymized else format_eur(brutto)
@@ -530,7 +580,8 @@ class YearPanel(Vertical):
         text.append(f"{format_number(forecast_hours, 0)}h\n", style="bold")
 
         if self._hourly_rate > 0:
-            forecast_netto = forecast_hours * self._hourly_rate
+            # Bereits gebuchte Toepfe (Rufbereitschaft usw.) kommen zur Prognose dazu.
+            forecast_netto = forecast_hours * self._hourly_rate + self.total_booking_amount
             forecast_brutto = forecast_netto * (1.0 + self._vat_rate / 100.0)
             fc_netto_str = REDACTED_MONEY if self._anonymized else format_eur(forecast_netto)
             fc_brutto_str = REDACTED_MONEY if self._anonymized else format_eur(forecast_brutto)

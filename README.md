@@ -103,6 +103,7 @@ The interface ships with retro themes. Every view is shown below across a range 
 - **Resizable columns** — Drag the divider in the column header; double-click resets it, widths are persisted. Otherwise the description column fills the remaining width automatically
 - **Manual time tracking** — Record time that is not booked in Jira via a dialog (`m`), edit and delete it (`DEL`); stored in SQLite, colour-marked in the list, Excel and PDF
 - **Planning mode** - Forecast for the coming workdays in timesheet, month and year view (`f`), skipping weekends and holidays, only displayed and never saved
+- **Booking types** - Tickets with their own factor on the hourly rate, such as on-call duty (25 %) or emergency work (200 %). They are shown separately in list, calendar, year view and export and do not count towards target hours, overtime and the yearly quota. Net and gross remain the invoice total across all budgets
 - **Configurable export columns** — Every column can be toggled and renamed (settings tab "Columns"), including a customer column
 - **Month view** - Monthly calendar with color-coded day tiles
 - **My tickets** — All open tickets, grouped by whose turn it is: what you are working on, what waits for approval, what sits in the backlog, what should be handed back, and what Jira counts as done although work remains. With flags such as "stale", "blocked" or "pile of shame" and an idle time counted in real working days
@@ -331,10 +332,49 @@ change it.
 Nothing is saved, neither in Jira nor in the cache. The plan lasts until the
 application is closed.
 
+With booking types set up (see next section), the field **Additionally** plans
+one of them next to the work, for instance on-call duty over the holidays. It
+counts every calendar day, weekends and public holidays included, with the
+target hours per day as availability. The calendar shows it as
+"Plan On-call duty 8h", and the forecast amount includes it with its factor.
+
+### Booking types (on-call duty, emergency work)
+
+Some time is paid from a different budget at a different rate. On-call duty at
+25 % of the hourly rate means: four days of availability cost as much as one day
+of work. Emergency work, on the other hand, may be paid at double the rate. In
+the settings tab **Booking types** each type gets a name, a factor in percent
+and the tickets it is booked on. All other tickets stay regular work.
+
+For each type you decide what Jira holds:
+
+- **Converted hours:** Jira already holds the billable hours at the regular
+  rate. At 25 %, one day on call is 2 h in Jira, and the tool shows 8 h of
+  availability. Amount: booked times hourly rate.
+- **Actual time:** Jira holds the real time, the amount is calculated with the
+  factor. 3 h of emergency work at 200 % make 6 billable hours.
+
+What you then see:
+
+- **Timesheet:** the row in the type's colour with a tag in front, such as
+  "On-call duty (25 %, 8.00h)". The daily total counts work only.
+- **Month:** "On-call duty 8h" in the day tile, without a target marking.
+- **Status bar:** one entry per type with days, availability, billable hours
+  and amount. Actual, target and average from work only, net and gross across
+  all budgets.
+- **Year view:** one line per type in each month, one entry per type in the
+  year total. The yearly quota counts work only.
+- **Export:** the column "Type", but only in months in which a type occurs. The
+  hours in the export are the booked ones, so the billable hours for converted
+  bookings.
+
+Manual entries have a **Type** field, so on-call duty works without a ticket as
+well. A type chosen there takes precedence over the ticket assignment.
+
 ### Adjusting export columns
 
-In the settings tab **Columns** each of the eight columns (week, day, date,
-ticket, description, customer, effort, daily total) has two checkboxes:
+In the settings tab **Columns** each of the nine columns (week, day, date,
+ticket, description, customer, type, effort, daily total) has two checkboxes:
 **Display** controls the list view, **Export** the Excel and PDF file. Both are
 switched independently — a column can go into the export without cluttering the
 list.

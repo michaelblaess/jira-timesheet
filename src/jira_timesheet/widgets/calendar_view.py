@@ -12,8 +12,10 @@ from textual.widget import Widget
 from textual.widgets import Static
 
 from jira_timesheet.i18n import format_number, t
+from jira_timesheet.models.booking_category import BookingCategory
 from jira_timesheet.models.timesheet import Timesheet, TimesheetDay
 from jira_timesheet.services.forecast import open_rest
+from jira_timesheet.widgets.booking_style import category_color, compact_hours
 from jira_timesheet.widgets.overtime import format_delta
 
 # Pfeil vor der Wochensumme inklusive Planung. Die Kachel ist nur 9 Zeichen breit,
@@ -84,9 +86,14 @@ class DayTile(Widget):
         jira_host: str = "",
         is_holiday: bool = False,
         forecast_hours: float = 0.0,
+        categories: dict[str, BookingCategory] | None = None,
+        booking_plan: tuple[BookingCategory, float] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self._categories = dict(categories or {})
+        # Zusatzplanung einer Buchungsart an diesem Tag (Art, tatsaechliche Zeit).
+        self._booking_plan = booking_plan
         self._is_holiday = is_holiday
         self._forecast_hours = forecast_hours
         self._date = day_date
@@ -105,7 +112,7 @@ class DayTile(Widget):
             self.add_class("weekend")
         elif self._holiday_name:
             self.add_class("holiday")
-        elif self._forecast_hours > 0:
+        elif self._forecast_hours > 0 or self._booking_plan is not None:
             # Geplante Tage sind keine Luecke - der rote Rahmen wuerde hier taeuschen.
             self.add_class("forecast")
         elif self._is_gap:
@@ -128,19 +135,29 @@ class DayTile(Widget):
             return text
 
         if self._day_data and self._day_data.entries:
-            total = self._day_data.total_hours
+            # Nur normale Arbeit zaehlt gegen das Soll. Ein reiner
+            # Bereitschaftstag zeigt keine Stundensumme, sonst stuende dort
+            # eine gelbe 0 wie bei einer Luecke.
+            total = self._day_data.work_hours
             # Am Wochenende und an Feiertagen ist das Soll 0 - jede Buchung ist Mehrarbeit.
             is_workday = self._date.weekday() < 5 and not self._is_holiday
             target = self._hours_per_day if is_workday else 0.0
             hour_style = "bold green" if total >= target else "bold yellow"
 
             text.append(f"{day_num} {weekday} ", style="bold")
-            text.append(f"{format_number(total)}h", style=hour_style)
+            if self._day_data.has_work:
+                text.append(f"{format_number(total)}h", style=hour_style)
             text.append("\n")
 
             for entry in self._day_data.entries:
-                ticket_line = f"{entry.ticket} {format_number(entry.hours)}h"
-                text.append(ticket_line[:20], style="dim")
+                category = self._categories.get(entry.category)
+                if category is not None:
+                    # Tatsaechliche Zeit (8h Bereitschaft), nicht die gebuchten 2h.
+                    line = f"{category.label} {compact_hours(category.actual_hours(entry.hours))}"
+                    text.append(line[:20], style=f"bold {category_color(self, category)}")
+                else:
+                    ticket_line = f"{entry.ticket} {format_number(entry.hours)}h"
+                    text.append(ticket_line[:20], style="dim")
                 text.append("\n")
 
             self._append_forecast(text)
@@ -167,7 +184,16 @@ class DayTile(Widget):
         else:
             text.append(f"{day_num} {weekday}", style="dim")
 
+        self._append_booking_plan(text)
         return text
+
+    def _append_booking_plan(self, text: Text) -> None:
+        """Haengt die geplante Buchungsart an, auch an Wochenenden und Feiertagen."""
+        if self._booking_plan is None:
+            return
+        category, hours = self._booking_plan
+        line = t("forecast.booking_tile", label=category.label, hours=compact_hours(hours))
+        text.append(f"\n{line}", style=f"italic {category_color(self, category)}")
 
     def _append_forecast(self, text: Text) -> None:
         """Hängt die geplanten Stunden in der Planungsfarbe an."""
@@ -287,6 +313,8 @@ class CalendarView(VerticalScroll):
         self._hours_per_day = hours_per_day
         self._jira_host = jira_host
         self._forecast: dict[date, float] = {}
+        self._categories: dict[str, BookingCategory] = {}
+        self._booking_forecast: dict[date, tuple[BookingCategory, float]] = {}
         self._last_load: tuple[Timesheet, list[tuple[date, str]] | None, set[date] | None] | None = None
 
     def compose(self) -> ComposeResult:
@@ -343,10 +371,10 @@ class CalendarView(VerticalScroll):
                 is_gap = d in gap_map and "\u2014" in gap_map.get(d, "")
 
                 if not is_outside and day_data:
-                    week_hours += day_data.total_hours
+                    week_hours += day_data.work_hours
                 forecast_hours = 0.0 if is_outside else self._forecast.get(d, 0.0)
                 # Die Kachel zeigt den Tagesplan, die Woche zaehlt nur den offenen Rest.
-                booked_today = day_data.total_hours if day_data else 0.0
+                booked_today = day_data.work_hours if day_data else 0.0
                 week_forecast += open_rest(forecast_hours, booked_today)
 
                 tile = DayTile(
@@ -359,6 +387,8 @@ class CalendarView(VerticalScroll):
                     jira_host=self._jira_host,
                     is_holiday=d in holiday_dates,
                     forecast_hours=forecast_hours,
+                    categories=self._categories,
+                    booking_plan=None if is_outside else self._booking_forecast.get(d),
                 )
                 row.mount(tile)
 
@@ -379,6 +409,24 @@ class CalendarView(VerticalScroll):
         dem Anonymisieren oder einem Monatswechsel.
         """
         self._forecast = dict(forecast)
+        if self._last_load is not None:
+            timesheet, missing_days, holidays = self._last_load
+            self.load_timesheet(timesheet, missing_days=missing_days, holidays=holidays)
+
+    def set_booking_forecast(self, plan: dict[date, tuple[BookingCategory, float]]) -> None:
+        """Hinterlegt die Zusatzplanung einer Buchungsart, ohne neu zu zeichnen.
+
+        Gezeichnet wird mit dem naechsten ``set_forecast`` bzw. ``load_timesheet``
+        - die App ruft beides zusammen auf.
+        """
+        self._booking_forecast = dict(plan)
+
+    def set_categories(self, categories: list[BookingCategory]) -> None:
+        """Uebernimmt die Buchungsarten und zeichnet den Kalender neu."""
+        by_key = {category.key: category for category in categories}
+        if by_key == self._categories:
+            return
+        self._categories = by_key
         if self._last_load is not None:
             timesheet, missing_days, holidays = self._last_load
             self.load_timesheet(timesheet, missing_days=missing_days, holidays=holidays)
