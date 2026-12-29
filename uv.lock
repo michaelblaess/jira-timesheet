@@ -1147,8 +1147,8 @@ source = { git = "https://github.com/michaelblaess/textual-themes.git#4294681b0f
 
 [[package]]
 name = "textual-widgets"
-version = "0.32.2"
-source = { git = "https://github.com/michaelblaess/textual-widgets.git#1b552a55d82f895e52b1cd9fceeacd1c2d6cffee" }
+version = "0.32.3"
+source = { git = "https://github.com/michaelblaess/textual-widgets.git#c9914689b0b3977b661db8694597cdc6b4a08fad" }
 dependencies = [
     { name = "rich" },
     { name = "textual" },
