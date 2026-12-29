@@ -10,6 +10,7 @@ from textual.app import App
 from textual.widgets import DataTable, Static
 from textual_widgets import ClickableLinksMixin
 
+from jira_timesheet.app import JiraTimesheetApp
 from jira_timesheet.models.settings import Settings
 from jira_timesheet.models.timesheet import WorklogEntry
 from jira_timesheet.screens.detail_screen import DetailScreen
@@ -56,3 +57,12 @@ async def test_neue_tickets_zeigen_titel_woertlich() -> None:
 def test_einstellungen_sind_nur_fuer_den_benutzer_lesbar() -> None:
     Settings().save()
     assert Settings.SETTINGS_DIR.stat().st_mode & 0o077 == 0
+
+
+def test_meldungen_sind_nie_markup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Widgets reichen ``markup=True`` von sich aus durch, auch das muss ins Leere laufen."""
+    gesehen: list[object] = []
+    monkeypatch.setattr(App, "notify", lambda self, message, *, markup=True, **rest: gesehen.append(markup))
+    JiraTimesheetApp.notify(JiraTimesheetApp.__new__(JiraTimesheetApp), "Titel [/x]")
+    JiraTimesheetApp.notify(JiraTimesheetApp.__new__(JiraTimesheetApp), "Titel [/x]", markup=True)
+    assert gesehen == [False, False]

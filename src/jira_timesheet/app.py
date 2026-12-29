@@ -2810,6 +2810,14 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
                 self._write_log(t("log.cache_unclear", tickets=", ".join(rescue.unclear)))
         return result.entries
 
+    def notify(self, message: str, *, markup: bool = False, **kwargs: Any) -> None:
+        """Wie in Textual, aber immer ohne Markup.
+
+        Meldungen nennen Namen, Titel und Pfade. Ein ``markup=True`` wird bewusst
+        uebergangen: Screens und Widgets reichen es als Vorgabe von Textual durch.
+        """
+        super().notify(message, markup=False, **kwargs)
+
     def _write_log(self, message: str) -> None:
         """Schreibt eine Zeile ins Log-Panel; http(s)-URLs werden klickbar.
 
