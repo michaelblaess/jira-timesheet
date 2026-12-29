@@ -15,6 +15,7 @@ import datetime as dt
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.message import Message
@@ -317,14 +318,16 @@ class NewTicketsPanel(Vertical):
             row_key = f"{index}:{ticket.key}"
             self._row_tickets[row_key] = ticket
             table.add_row(
-                ticket.key,
-                ticket.summary,
-                ticket.issue_type,
-                ticket.priority,
-                ticket.status,
-                ticket.reporter,
+                # Text statt str: einen str liest die Tabelle als Markup, aus
+                # "[/x] Titel" wird sonst ein Abbruch oder eine anklickbare Aktion
+                Text(ticket.key),
+                Text(ticket.summary),
+                Text(ticket.issue_type),
+                Text(ticket.priority),
+                Text(ticket.status),
+                Text(ticket.reporter),
                 created_label(ticket.created, today),
-                ticket.assignee or "-",
+                Text(ticket.assignee or "-"),
                 key=row_key,
             )
         if len(tickets) == 1:

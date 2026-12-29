@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Callable
 
+from rich.text import Text
 from textual import on, work
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, DataTable, Input, Label, Select, Static
@@ -335,8 +336,8 @@ class TeamRosterPanel(Vertical):
         tabelle.clear()
         for kandidat in self._hits:
             tabelle.add_row(
-                kandidat.display_name,
-                kandidat.email or t("settings.team_no_mail"),
+                Text(kandidat.display_name),
+                Text(kandidat.email or t("settings.team_no_mail")),
                 "-" if kandidat.open_count is None else str(kandidat.open_count),
                 self._datum(kandidat.last_touch),
             )

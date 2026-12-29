@@ -467,6 +467,8 @@ class Settings:
         """Speichert die Einstellungen in die JSON-Datei."""
         try:
             Settings.SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
+            # Token und Stunden gehen andere Benutzer des Rechners nichts an (wirkt auf Linux und macOS)
+            Settings.SETTINGS_DIR.chmod(0o700)
             Settings.SETTINGS_FILE.write_text(
                 json.dumps(self.to_dict(), indent=2, ensure_ascii=False),
                 encoding="utf-8",

@@ -80,7 +80,7 @@ class DetailScreen(ModalScreen[None]):
         e = self._entry
 
         with Vertical():
-            yield Static(f"{e.ticket} — {e.summary}", id="detail-title")
+            yield Static(f"{e.ticket} — {e.summary}", id="detail-title", markup=False)
 
             with VerticalScroll(id="detail-body"):
                 yield self._row("detail.date", f"{e.date:%d.%m.%Y}")
@@ -133,7 +133,7 @@ class DetailScreen(ModalScreen[None]):
     def _row(label_key: str, value: object) -> Static:
         """Baut eine ausgerichtete Label/Wert-Zeile."""
         label = f"{t(label_key)}:"
-        return Static(f"  {label:<{_LABEL_WIDTH}}{value}", classes="detail-row")
+        return Static(f"  {label:<{_LABEL_WIDTH}}{value}", classes="detail-row", markup=False)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Schliesst den Dialog beim Klick auf den Close-Button."""
