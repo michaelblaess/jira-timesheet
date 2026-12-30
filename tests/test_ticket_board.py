@@ -10,7 +10,7 @@ import datetime as dt
 
 import pytest
 
-from jira_timesheet.services.ticket_board import (
+from ticketprofiler_tui.services.ticket_board import (
     AccountIdError,
     BoardConfig,
     Marker,
@@ -206,22 +206,14 @@ class TestMarker:
     """Handlungsbedarf, mehrere Marker gleichzeitig sind moeglich."""
 
     def test_rueckgabe_nur_bei_fremdem_autor(self) -> None:
-        fremd = build_board(
-            [issue("A-1", "Bewertung", reporter=OTHER)], CONFIG, NOW, account_id=ACCOUNT
-        )
-        eigen = build_board(
-            [issue("A-2", "Bewertung", reporter=ACCOUNT)], CONFIG, NOW, account_id=ACCOUNT
-        )
+        fremd = build_board([issue("A-1", "Bewertung", reporter=OTHER)], CONFIG, NOW, account_id=ACCOUNT)
+        eigen = build_board([issue("A-2", "Bewertung", reporter=ACCOUNT)], CONFIG, NOW, account_id=ACCOUNT)
         assert fremd.tickets[0].has(Marker.HANDBACK)
         assert not eigen.tickets[0].has(Marker.HANDBACK)
 
     def test_verwaist_ab_der_schwelle(self) -> None:
-        alt = build_board(
-            [issue("A-1", "Bewertung", updated=NOW - dt.timedelta(days=200))], CONFIG, NOW
-        )
-        jung = build_board(
-            [issue("A-2", "Bewertung", updated=NOW - dt.timedelta(days=100))], CONFIG, NOW
-        )
+        alt = build_board([issue("A-1", "Bewertung", updated=NOW - dt.timedelta(days=200))], CONFIG, NOW)
+        jung = build_board([issue("A-2", "Bewertung", updated=NOW - dt.timedelta(days=100))], CONFIG, NOW)
         assert alt.tickets[0].has(Marker.STALE)
         assert not jung.tickets[0].has(Marker.STALE)
 
@@ -250,12 +242,8 @@ class TestMarker:
         # deren Autor man selbst ist, landeten in einer Gruppe namens "nicht
         # bearbeiten" und lagen dort ewig. Es gibt aber niemanden, dem man
         # sie zurueckgeben koennte - der Ball liegt bei einem selbst.
-        eigen = build_board(
-            [issue("A-1", "Bewertung", reporter=ACCOUNT)], CONFIG, NOW, account_id=ACCOUNT
-        )
-        fremd = build_board(
-            [issue("A-2", "Bewertung", reporter=OTHER)], CONFIG, NOW, account_id=ACCOUNT
-        )
+        eigen = build_board([issue("A-1", "Bewertung", reporter=ACCOUNT)], CONFIG, NOW, account_id=ACCOUNT)
+        fremd = build_board([issue("A-2", "Bewertung", reporter=OTHER)], CONFIG, NOW, account_id=ACCOUNT)
         assert eigen.tickets[0].role is Role.ACTIVE
         assert fremd.tickets[0].role is Role.HANDBACK
 
@@ -265,9 +253,7 @@ class TestMarker:
         # und merkt nichts davon. Ein fremder Autor ist ohne die eigene
         # Kennung schlicht nicht bestimmbar - die Anwendung MUSS sie reichen.
         ohne = build_board([issue("A-1", "Bewertung", reporter=OTHER)], CONFIG, NOW)
-        mit = build_board(
-            [issue("A-1", "Bewertung", reporter=OTHER)], CONFIG, NOW, account_id=ACCOUNT
-        )
+        mit = build_board([issue("A-1", "Bewertung", reporter=OTHER)], CONFIG, NOW, account_id=ACCOUNT)
         assert not ohne.tickets[0].foreign_reporter
         assert not ohne.tickets[0].has(Marker.HANDBACK)
         assert mit.tickets[0].has(Marker.HANDBACK)
@@ -277,9 +263,7 @@ class TestMarker:
             return [
                 {
                     "type": {"inward": "has to be done after"},
-                    "inwardIssue": {
-                        "fields": {"status": {"statusCategory": {"key": kategorie}}}
-                    },
+                    "inwardIssue": {"fields": {"status": {"statusCategory": {"key": kategorie}}}},
                 }
             ]
 
@@ -306,17 +290,13 @@ class TestPileOfShame:
         # Nachgebildet nach einem echten Fall: seit viereinhalb Jahren offen,
         # 49 Buchungen, die letzte vor fuenf Tagen. Es ist in Benutzung,
         # nicht vergessen - und braucht keine Ausnahmeliste.
-        board = self._board(
-            "A-1", updated_days=5, worklog=WorklogInfo(count=49, last=NOW - dt.timedelta(days=5))
-        )
+        board = self._board("A-1", updated_days=5, worklog=WorklogInfo(count=49, last=NOW - dt.timedelta(days=5)))
         assert not board.tickets[0].has(Marker.PILE_OF_SHAME)
 
     def test_lange_liegezeit_ohne_buchung_faellt_hinein(self) -> None:
         # Ebenfalls ein echter Fall: Status behauptet Arbeit, die letzte
         # gebuchte Stunde ist 895 Tage her.
-        board = self._board(
-            "A-2", updated_days=149, worklog=WorklogInfo(count=7, last=NOW - dt.timedelta(days=895))
-        )
+        board = self._board("A-2", updated_days=149, worklog=WorklogInfo(count=7, last=NOW - dt.timedelta(days=895)))
         assert board.tickets[0].has(Marker.PILE_OF_SHAME)
 
     def test_nie_gebucht_faellt_hinein(self) -> None:
@@ -499,9 +479,7 @@ class TestAuswertung:
         assert stats.lead_time_median == pytest.approx(5.0, abs=0.1)
 
     def test_altersklassen_bleiben_vollstaendig(self) -> None:
-        stats = build_statistics(
-            [issue("A-1", "In Arbeit", updated=NOW - dt.timedelta(days=1))], now=NOW
-        )
+        stats = build_statistics([issue("A-1", "In Arbeit", updated=NOW - dt.timedelta(days=1))], now=NOW)
         # Auch leere Klassen gehoeren dazu, sonst hat das Diagramm Luecken.
         assert len(stats.buckets) == 4
         assert stats.buckets[0].count == 1

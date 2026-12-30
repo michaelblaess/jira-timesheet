@@ -1,7 +1,7 @@
 """Tests des Jira-Clients gegen hinterlegte HTTP-Antworten.
 
 Die uebrigen Tests ersetzen den ganzen `JiraClient` durch eine Attrappe
-(`monkeypatch.setattr("jira_timesheet.app.JiraClient", FakeJiraClient)`).
+(`monkeypatch.setattr("ticketprofiler_tui.app.JiraClient", FakeJiraClient)`).
 Damit ist geprueft, wie die Anwendung auf Ergebnisse reagiert - aber nie, ob
 der Client aus einer echten Jira-Antwort das Richtige liest. Am 08.09.2026 lag
 die Abdeckung von `jira_client.py` deshalb bei 35 Prozent.
@@ -24,8 +24,8 @@ import httpx
 import pytest
 import respx
 
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.services.jira_client import JiraClient, JiraClientError
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.services.jira_client import JiraClient, JiraClientError
 
 load_locale("de")
 

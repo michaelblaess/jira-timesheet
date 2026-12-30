@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from jira_timesheet.models.timesheet import WorklogEntry
-from jira_timesheet.services.holiday_service import HolidayService
-from jira_timesheet.services.timesheet_service import TimesheetService
+from ticketprofiler_tui.models.timesheet import WorklogEntry
+from ticketprofiler_tui.services.holiday_service import HolidayService
+from ticketprofiler_tui.services.timesheet_service import TimesheetService
 
 
 class TestTimesheetService:

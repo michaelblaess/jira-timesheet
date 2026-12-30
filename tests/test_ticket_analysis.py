@@ -14,11 +14,11 @@ from typing import Any
 
 import pytest
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import current_language, load_locale
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.models.ticket_lifecycle import TicketLifecycleData
-from jira_timesheet.screens.ticket_analysis_screen import TicketAnalysisScreen, ticket_key
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import current_language, load_locale
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.models.ticket_lifecycle import TicketLifecycleData
+from ticketprofiler_tui.screens.ticket_analysis_screen import TicketAnalysisScreen, ticket_key
 
 
 @pytest.fixture(autouse=True)
@@ -96,7 +96,7 @@ class TestDialog:
     async def test_gibt_den_erkannten_key_zurueck(self) -> None:
         from textual.widgets import Input
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             ergebnis: list[str | None] = []
             app.push_screen(TicketAnalysisScreen(), callback=ergebnis.append)
@@ -117,7 +117,7 @@ class TestDialog:
     async def test_ohne_key_bleibt_der_dialog_offen(self) -> None:
         from textual.widgets import Button, Input
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             ergebnis: list[str | None] = []
             app.push_screen(TicketAnalysisScreen(), callback=ergebnis.append)
@@ -129,7 +129,7 @@ class TestDialog:
             assert ergebnis == []
 
     async def test_abbrechen_gibt_nichts_zurueck(self) -> None:
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             ergebnis: list[str | None] = []
             app.push_screen(TicketAnalysisScreen(), callback=ergebnis.append)
@@ -143,22 +143,15 @@ class TestVerdrahtung:
     """Aktion, Binding und das Schreiben der Datei."""
 
     async def test_binding_liegt_auf_b(self) -> None:
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test():
-            aktionen = {
-                binding.action
-                for liste in app._bindings.key_to_bindings.values()
-                for binding in liste
-            }
+            aktionen = {binding.action for liste in app._bindings.key_to_bindings.values() for binding in liste}
             assert "ticket_report" in aktionen
-            belegt = [
-                binding.action
-                for binding in app._bindings.key_to_bindings.get("b", [])
-            ]
+            belegt = [binding.action for binding in app._bindings.key_to_bindings.get("b", [])]
             assert belegt == ["ticket_report"]
 
     async def test_ohne_zugang_kommt_ein_hinweis(self) -> None:
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             app._settings.jira_host = ""
             app._settings.jira_token = ""
@@ -168,11 +161,9 @@ class TestVerdrahtung:
             await pilot.pause()
             assert gemeldet and "Zugangsdaten" in gemeldet[0]
 
-    async def test_schreibt_die_datei(
-        self, tmp_path: Path, blockierte_browser_aufrufe: list[str]
-    ) -> None:
+    async def test_schreibt_die_datei(self, tmp_path: Path, blockierte_browser_aufrufe: list[str]) -> None:
         ziel = tmp_path / "ABC-1.html"
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             app._settings.jira_host = "https://example.atlassian.net"
             app._ticket_data = _daten()
@@ -190,7 +181,7 @@ class TestVerdrahtung:
             assert blockierte_browser_aufrufe == [ziel.resolve().as_uri()]
 
     async def test_abbruch_schreibt_nichts(self, tmp_path: Path) -> None:
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             app._ticket_data = _daten()
             app._do_write_ticket_report(None)
@@ -202,7 +193,7 @@ class TestVerdrahtung:
 
 def test_zeitzone_bleibt_erhalten() -> None:
     """Der Bericht rechnet in der von Jira gelieferten Ortszeit."""
-    from jira_timesheet.services.ticket_report.lifecycle import parse_ts
+    from ticketprofiler_tui.services.ticket_report.lifecycle import parse_ts
 
     moment = parse_ts("2026-07-01T09:00:00.000+0200")
     assert moment is not None
@@ -213,7 +204,7 @@ def test_client_holt_alle_drei_antworten(monkeypatch: pytest.MonkeyPatch) -> Non
     """Der Client muss Issue, Aenderungen und Kommentare zusammenfuehren."""
     import asyncio
 
-    from jira_timesheet.services.jira_client import JiraClient
+    from ticketprofiler_tui.services.jira_client import JiraClient
 
     gerufen: list[str] = []
 
@@ -257,7 +248,7 @@ class TestKontextmenue:
     def _eintrag(self) -> Any:
         from datetime import date
 
-        from jira_timesheet.models.timesheet import WorklogEntry
+        from ticketprofiler_tui.models.timesheet import WorklogEntry
 
         return WorklogEntry(
             date=date(2026, 7, 1),
@@ -269,7 +260,7 @@ class TestKontextmenue:
         )
 
     async def test_startet_die_analyse_fuer_die_zeile(self) -> None:
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             gerufen: list[str] = []
             app._fetch_ticket_report = lambda key: gerufen.append(key)  # type: ignore[assignment]
@@ -279,7 +270,7 @@ class TestKontextmenue:
             assert gerufen == ["ABC-123"]
 
     async def test_ohne_ticket_passiert_nichts(self) -> None:
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             gerufen: list[str] = []
             app._fetch_ticket_report = lambda key: gerufen.append(key)  # type: ignore[assignment]

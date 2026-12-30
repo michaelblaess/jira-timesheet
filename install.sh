@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
 # ============================================================
-#  Jira Timesheet - Installer
+#  TicketProfiler - Installer
 #
 #  Verwendung:
-#    curl -fsSL https://raw.githubusercontent.com/michaelblaess/jira-timesheet/main/install.sh | bash
+#    curl -fsSL https://raw.githubusercontent.com/michaelblaess/ticketprofiler-tui/main/install.sh | bash
 #
 #  Laedt den Quellcode des neuesten Releases, erstellt ein venv und
 #  installiert alle Dependencies. Kein git und kein uv noetig.
 #  Voraussetzung: Python 3.12+ muss installiert sein (siehe requires-python).
 #
-#  Installiert nach: ~/.jira-timesheet-app/
-#  Erstellt Wrapper:  ~/.local/bin/jira-timesheet
+#  Installiert nach: ~/.ticketprofiler-tui-app/
+#  Erstellt Wrapper:  ~/.local/bin/ticketprofiler-tui
 # ============================================================
 
 set -e
 
-REPO="michaelblaess/jira-timesheet"
-INSTALL_DIR="$HOME/.jira-timesheet-app"
+REPO="michaelblaess/ticketprofiler-tui"
+INSTALL_DIR="$HOME/.ticketprofiler-tui-app"
 BIN_DIR="$HOME/.local/bin"
-WRAPPER="$BIN_DIR/jira-timesheet"
+WRAPPER="$BIN_DIR/ticketprofiler-tui"
 
 echo
 echo "  +================================================+"
-echo "  |   Jira Timesheet - Installer                    |"
+echo "  |   TicketProfiler - Installer                    |"
 echo "  +================================================+"
 echo
 
@@ -146,8 +146,8 @@ mkdir -p "$BIN_DIR"
 
 cat > "$WRAPPER" << SCRIPT
 #!/usr/bin/env bash
-# Jira Timesheet - Wrapper (automatisch generiert)
-"$INSTALL_DIR/.venv/bin/python" -m jira_timesheet "\$@"
+# TicketProfiler - Wrapper (automatisch generiert)
+"$INSTALL_DIR/.venv/bin/python" -m ticketprofiler_tui "\$@"
 SCRIPT
 chmod +x "$WRAPPER"
 
@@ -174,7 +174,7 @@ echo "  |   Installation abgeschlossen! ($VERSION)"
 echo "  +================================================+"
 echo
 echo "  Starten mit:"
-echo "    jira-timesheet"
+echo "    ticketprofiler-tui"
 echo
 echo "  Beim ersten Start [S] druecken fuer Settings."
 echo
@@ -182,6 +182,6 @@ echo "  Aktualisieren:"
 echo "    Installer erneut ausfuehren."
 echo
 echo "  Deinstallieren:"
-echo "    rm -rf ~/.jira-timesheet-app"
-echo "    rm ~/.local/bin/jira-timesheet"
+echo "    rm -rf ~/.ticketprofiler-tui-app"
+echo "    rm ~/.local/bin/ticketprofiler-tui"
 echo

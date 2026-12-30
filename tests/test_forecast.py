@@ -9,14 +9,14 @@ from textual.app import App, ComposeResult
 from textual.widgets import Input, Static
 from textual_widgets import DatePickerScreen
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
-from jira_timesheet.screens.forecast_screen import ForecastScreen, parse_date
-from jira_timesheet.services.forecast import ForecastPlan, build_forecast, open_rest, rest_in_month, total_rest
-from jira_timesheet.services.holiday_service import HolidayService
-from jira_timesheet.widgets.calendar_view import FORECAST_ARROW, CalendarView, DayTile, WeekSummaryTile
-from jira_timesheet.widgets.summary_panel import SummaryPanel
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from ticketprofiler_tui.screens.forecast_screen import ForecastScreen, parse_date
+from ticketprofiler_tui.services.forecast import ForecastPlan, build_forecast, open_rest, rest_in_month, total_rest
+from ticketprofiler_tui.services.holiday_service import HolidayService
+from ticketprofiler_tui.widgets.calendar_view import FORECAST_ARROW, CalendarView, DayTile, WeekSummaryTile
+from ticketprofiler_tui.widgets.summary_panel import SummaryPanel
 
 # Fester Stichtag statt date.today() - sonst haengt der Test am Kalender.
 HEUTE = date(2026, 12, 7)
@@ -264,7 +264,7 @@ def test_datum_deutsch_und_iso() -> None:
     assert parse_date("") is None
 
 
-def _footer_text(app: JiraTimesheetApp) -> set[str]:
+def _footer_text(app: TicketProfilerApp) -> set[str]:
     """Beschriftungen aller Bindungen der Aktion "forecast"."""
     return {
         binding.description
@@ -276,7 +276,7 @@ def _footer_text(app: JiraTimesheetApp) -> set[str]:
 
 async def test_taste_schaltet_die_planung_aus_und_merkt_sie() -> None:
     """Toggle im Footer: mit aktiver Planung entfernt dieselbe Taste sie wieder."""
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await pilot.pause()
         assert _footer_text(app) == {"Forecast"}

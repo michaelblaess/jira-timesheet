@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Sets up the jira-timesheet development environment.
+    Sets up the ticketprofiler-tui development environment.
 
 .DESCRIPTION
     Creates the .venv via uv, installs runtime + dev dependencies and the
@@ -21,7 +21,7 @@ $env:SSL_CERT_FILE = $null
 # Kein Python herunterladen - lokal installiertes Python verwenden.
 $env:UV_PYTHON_DOWNLOADS = "never"
 
-Write-Host "=== jira-timesheet - dev environment ===" -ForegroundColor Cyan
+Write-Host "=== ticketprofiler-tui - dev environment ===" -ForegroundColor Cyan
 
 # --inexact: laesst zusaetzlich installierte Pakete (v.a. das ad-hoc via Schritt
 # 2 installierte Nuitka) in Ruhe. Ohne den Flag pruned uv sync die venv auf die

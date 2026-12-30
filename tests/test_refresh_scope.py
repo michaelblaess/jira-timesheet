@@ -24,13 +24,13 @@ from typing import Any
 
 import pytest
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.services import cache_service
-from jira_timesheet.services.ticket_board import Board, Group, Role, Ticket
-from jira_timesheet.services.ticket_board_loader import MODE_ASSIGNED, MODE_RELEVANT
-from jira_timesheet.widgets.summary_panel import SummaryPanel
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.services import cache_service
+from ticketprofiler_tui.services.ticket_board import Board, Group, Role, Ticket
+from ticketprofiler_tui.services.ticket_board_loader import MODE_ASSIGNED, MODE_RELEVANT
+from ticketprofiler_tui.widgets.summary_panel import SummaryPanel
 
 # Reissleine, keine erwartete Dauer: wird sie erreicht, haengt etwas.
 _GEDULD_SECONDS = 10.0
@@ -87,24 +87,24 @@ def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def app(monkeypatch: pytest.MonkeyPatch) -> JiraTimesheetApp:
+def app(monkeypatch: pytest.MonkeyPatch) -> TicketProfilerApp:
     """Startklare App mit vorgetaeuschtem Jira-Zugang und Ticket-Abruf."""
-    monkeypatch.setattr("jira_timesheet.app.JiraClient", FakeJiraClient)
-    monkeypatch.setattr(JiraTimesheetApp, "_ask_disclaimer", lambda self: None)
+    monkeypatch.setattr("ticketprofiler_tui.app.JiraClient", FakeJiraClient)
+    monkeypatch.setattr(TicketProfilerApp, "_ask_disclaimer", lambda self: None)
 
     async def fake_load_board(*args: Any, **kwargs: Any) -> Board:
         return _board()
 
-    monkeypatch.setattr("jira_timesheet.app.load_board", fake_load_board)
+    monkeypatch.setattr("ticketprofiler_tui.app.load_board", fake_load_board)
 
-    instance = JiraTimesheetApp()
+    instance = TicketProfilerApp()
     instance._settings.jira_host = "https://example.atlassian.net"
     instance._settings.email = "test@example.com"
     instance._settings.jira_token = "geheim"
     return instance
 
 
-async def _bis_zum_ticket_reiter(app: JiraTimesheetApp, pilot: Any) -> None:
+async def _bis_zum_ticket_reiter(app: TicketProfilerApp, pilot: Any) -> None:
     """Startabruf abwarten, auf "Meine Tickets" wechseln, Zaehler leeren.
 
     Das Beruhigen VOR dem Wechsel ist Pflicht: solange der Aufbau laeuft,
@@ -128,9 +128,7 @@ async def _bis_zum_ticket_reiter(app: JiraTimesheetApp, pilot: Any) -> None:
 class TestUmfangVonF5:
     """F5 laedt die sichtbare Ansicht und immer den Stundenzettel."""
 
-    async def test_auf_der_ticketliste_wird_der_stundenzettel_mitgeladen(
-        self, app: JiraTimesheetApp
-    ) -> None:
+    async def test_auf_der_ticketliste_wird_der_stundenzettel_mitgeladen(self, app: TicketProfilerApp) -> None:
         """Der gemeldete Fall: sonst steht auf dem Stundenzettel der alte Stand."""
         async with app.run_test() as pilot:
             await _bis_zum_ticket_reiter(app, pilot)
@@ -142,9 +140,7 @@ class TestUmfangVonF5:
                 "der Stundenzettel wird im Hintergrund abgerufen",
             )
 
-    async def test_die_uebrigen_ansichten_gelten_danach_als_veraltet(
-        self, app: JiraTimesheetApp
-    ) -> None:
+    async def test_die_uebrigen_ansichten_gelten_danach_als_veraltet(self, app: TicketProfilerApp) -> None:
         """Sie laden beim naechsten Hinwechseln - nicht sofort, das kostet Minuten."""
         async with app.run_test() as pilot:
             await _bis_zum_ticket_reiter(app, pilot)
@@ -158,14 +154,10 @@ class TestUmfangVonF5:
             assert app._board_loaded[MODE_RELEVANT] is False
             assert app._year_loaded_for is None
 
-    async def test_auf_dem_stundenzettel_wird_er_nur_einmal_geladen(
-        self, app: JiraTimesheetApp
-    ) -> None:
+    async def test_auf_dem_stundenzettel_wird_er_nur_einmal_geladen(self, app: TicketProfilerApp) -> None:
         """Steht er im Vordergrund, ist er die aktive Ansicht - kein zweiter Abruf."""
         async with app.run_test() as pilot:
-            await _warte_bis(
-                pilot, lambda: len(FakeJiraClient.calls) >= 1, "der Startabruf laeuft"
-            )
+            await _warte_bis(pilot, lambda: len(FakeJiraClient.calls) >= 1, "der Startabruf laeuft")
             FakeJiraClient.calls.clear()
 
             app.action_refresh()
@@ -177,9 +169,7 @@ class TestUmfangVonF5:
 class TestHintergrundlaufHaeltSichZurueck:
     """Ein Abruf im Hintergrund darf die sichtbare Ansicht nicht anfassen."""
 
-    async def test_die_kennzahlen_der_ticketliste_bleiben_stehen(
-        self, app: JiraTimesheetApp
-    ) -> None:
+    async def test_die_kennzahlen_der_ticketliste_bleiben_stehen(self, app: TicketProfilerApp) -> None:
         """Sonst zucken dem Anwender die Zahlen unter den Haenden weg."""
         async with app.run_test() as pilot:
             await _bis_zum_ticket_reiter(app, pilot)
@@ -191,9 +181,7 @@ class TestHintergrundlaufHaeltSichZurueck:
 
             assert list(panel._items) == vorher
 
-    async def test_die_anonymisierung_bleibt_eingeschaltet(
-        self, app: JiraTimesheetApp
-    ) -> None:
+    async def test_die_anonymisierung_bleibt_eingeschaltet(self, app: TicketProfilerApp) -> None:
         """Sie hinter dem Ruecken abzuschalten waere ein Leck: die Ansicht bliebe
         zensiert gezeichnet, das Kennzeichen stuende auf "echt", und der naechste
         Neuaufbau zeigte die echten Werte."""
@@ -203,9 +191,7 @@ class TestHintergrundlaufHaeltSichZurueck:
             assert app._anonymized is True
 
             app.action_refresh()
-            await _warte_bis(
-                pilot, lambda: len(FakeJiraClient.calls) >= 1, "der Abruf laeuft an"
-            )
+            await _warte_bis(pilot, lambda: len(FakeJiraClient.calls) >= 1, "der Abruf laeuft an")
             await _beruhigen(pilot)
 
             assert app._anonymized is True

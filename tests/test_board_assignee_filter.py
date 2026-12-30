@@ -18,10 +18,10 @@ from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Select
 
-from jira_timesheet.i18n import load_locale, t
-from jira_timesheet.services.ticket_board import Board, BoardConfig, build_board
-from jira_timesheet.services.ticket_board_loader import MODE_ASSIGNED, MODE_RELEVANT, MODE_TEAM
-from jira_timesheet.widgets.ticket_board_table import TicketBoardTable
+from ticketprofiler_tui.i18n import load_locale, t
+from ticketprofiler_tui.services.ticket_board import Board, BoardConfig, build_board
+from ticketprofiler_tui.services.ticket_board_loader import MODE_ASSIGNED, MODE_RELEVANT, MODE_TEAM
+from ticketprofiler_tui.widgets.ticket_board_table import TicketBoardTable
 
 NOW = dt.datetime(2026, 9, 9, 10, 0, tzinfo=dt.UTC)
 ACCOUNT = "ich-selbst"

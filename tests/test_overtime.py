@@ -7,11 +7,11 @@ from datetime import date
 import pytest
 from textual.app import App, ComposeResult
 
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
-from jira_timesheet.widgets.calendar_view import CalendarView, DayTile, WeekSummaryTile
-from jira_timesheet.widgets.overtime import BAR_MARKER, format_delta, hours_bar, is_over
-from jira_timesheet.widgets.year_panel import MonthTile
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from ticketprofiler_tui.widgets.calendar_view import CalendarView, DayTile, WeekSummaryTile
+from ticketprofiler_tui.widgets.overtime import BAR_MARKER, format_delta, hours_bar, is_over
+from ticketprofiler_tui.widgets.year_panel import MonthTile
 
 
 @pytest.fixture(autouse=True)

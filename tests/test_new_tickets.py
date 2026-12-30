@@ -11,10 +11,10 @@ from unittest import mock
 import pytest
 from textual.widgets import Button, DataTable, Select, TabbedContent
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import t
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.services.new_tickets import (
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import t
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.services.new_tickets import (
     ALL_MEMBERS,
     build_new_tickets,
     created_label,
@@ -22,8 +22,8 @@ from jira_timesheet.services.new_tickets import (
     visible_tickets,
     window_start,
 )
-from jira_timesheet.services.team import TeamMember
-from jira_timesheet.services.ticket_board import AccountIdError, BoardConfig
+from ticketprofiler_tui.services.team import TeamMember
+from ticketprofiler_tui.services.ticket_board import AccountIdError, BoardConfig
 
 ANNA_ID = "712020:aaaaaaaa-0000-0000-0000-000000000001"
 ANNA_ALT = "712020:aaaaaaaa-0000-0000-0000-000000000002"
@@ -161,7 +161,7 @@ class _Abruf:
         return _tickets()
 
 
-def _zeilen(app: JiraTimesheetApp) -> list[str]:
+def _zeilen(app: TicketProfilerApp) -> list[str]:
     table = app.query_one("#new-data", DataTable)
     return [str(table.get_row_at(i)[0]) for i in range(table.row_count)]
 
@@ -171,11 +171,11 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
         self.abruf = _Abruf()
-        patcher = mock.patch("jira_timesheet.app.load_new_tickets", self.abruf)
+        patcher = mock.patch("ticketprofiler_tui.app.load_new_tickets", self.abruf)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    async def _oeffnen(self, app: JiraTimesheetApp, pilot: Any) -> None:
+    async def _oeffnen(self, app: TicketProfilerApp, pilot: Any) -> None:
         app._new_panel().set_clock(lambda: TUESDAY)
         # Erst den Startfokus abwarten: kommt er unter Last nach dem Wechsel,
         # holt er den Stundenzettel-Reiter zurueck, und es wird nie geladen.
@@ -197,7 +197,7 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_reiter_steht_hinter_mein_team(self) -> None:
         _schreibe_einstellungen()
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
             reiter = [p.id for p in app.query_one("#view-tabs", TabbedContent).query("TabPane")]
@@ -205,7 +205,7 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_ein_abruf_danach_filtert_es_lokal(self) -> None:
         _schreibe_einstellungen()
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test(size=(160, 40)) as pilot:
             await pilot.pause()
             await self._oeffnen(app, pilot)
@@ -234,7 +234,7 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_leere_merkliste_sagt_wo_man_sie_fuellt(self) -> None:
         _schreibe_einstellungen(team_members=[])
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
             await self._oeffnen(app, pilot)
@@ -243,7 +243,7 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_screenshot_modus_zeigt_keine_echten_nummern(self) -> None:
         _schreibe_einstellungen()
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test(size=(160, 40)) as pilot:
             await pilot.pause()
             await self._oeffnen(app, pilot)
@@ -260,12 +260,12 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_startet_auf_wunsch_mit_den_neuen_tickets(self) -> None:
         _schreibe_einstellungen(start_with_new_tickets=True)
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await self._startfokus_abwarten(app, pilot)
             self.assertEqual("tab-new", app.query_one("#view-tabs", TabbedContent).active)
 
-    async def _startfokus_abwarten(self, app: JiraTimesheetApp, pilot: Any) -> None:
+    async def _startfokus_abwarten(self, app: TicketProfilerApp, pilot: Any) -> None:
         # Nicht warten, bis "tab-new" vorn steht: initial zeigt ihn kurz, und
         # erst der Startfokus entscheidet, ob er bleibt. Also auf den Fokus
         # warten und DANN pruefen - sonst koennte der Test nie scheitern.
@@ -278,7 +278,7 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_ohne_einstellung_bleibt_der_stundenzettel(self) -> None:
         _schreibe_einstellungen()
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await self._startfokus_abwarten(app, pilot)
             self.assertEqual("tab-list", app.query_one("#view-tabs", TabbedContent).active)

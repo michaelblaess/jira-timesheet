@@ -14,16 +14,16 @@ import pytest
 from textual.widgets import Button, Checkbox
 from textual_widgets import DISCLAIMER_VERSION, DisclaimerScreen
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.settings import Settings
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.settings import Settings
 
 
 @pytest.fixture(autouse=True)
 def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Verlegt alle Nutzerdateien nach tmp_path.
 
-    Ohne das laufen die Tests gegen die echte ~/.jira-timesheet - und eine
+    Ohne das laufen die Tests gegen die echte ~/.ticketprofiler-tui - und eine
     lokal bereits erteilte Zustimmung wuerde den ersten Test gruen faerben,
     obwohl der Dialog gar nicht eingebaut ist.
     """
@@ -39,7 +39,7 @@ def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 async def test_disclaimer_is_shown_on_first_start(_isolated_home: Path) -> None:
     """Ohne vorliegende Zustimmung blockiert der Hinweis den Start."""
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await pilot.pause()
         assert isinstance(app.screen, DisclaimerScreen)
@@ -47,7 +47,7 @@ async def test_disclaimer_is_shown_on_first_start(_isolated_home: Path) -> None:
 
 async def test_declining_quits_the_application(_isolated_home: Path) -> None:
     """Wer ablehnt, kann das Programm nicht benutzen - es beendet sich."""
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await pilot.pause()
         assert isinstance(app.screen, DisclaimerScreen)
@@ -61,7 +61,7 @@ async def test_acceptance_is_recorded_and_not_asked_again(
     _isolated_home: Path,
 ) -> None:
     """Nach der Zustimmung startet der naechste Lauf ohne Rueckfrage."""
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await pilot.pause()
         screen = app.screen
@@ -78,7 +78,7 @@ async def test_acceptance_is_recorded_and_not_asked_again(
     assert DISCLAIMER_VERSION in recorded.read_text(encoding="utf-8")
 
     # Zweiter Start mit derselben Zustimmung - der Hinweis bleibt aus.
-    again = JiraTimesheetApp()
+    again = TicketProfilerApp()
     async with again.run_test() as pilot:
         await pilot.pause()
         assert not isinstance(again.screen, DisclaimerScreen)

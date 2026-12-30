@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from jira_timesheet.models.export_column import default_columns
-from jira_timesheet.models.export_format import (
+from ticketprofiler_tui.models.export_column import default_columns
+from ticketprofiler_tui.models.export_format import (
     DEFAULT_FORMAT,
     EXPORT_FORMATS,
     format_for_key,
@@ -23,11 +23,11 @@ from jira_timesheet.models.export_format import (
     format_for_suffix,
     swap_suffix,
 )
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
-from jira_timesheet.services.exporters import build_exporter, suggested_filename
-from jira_timesheet.services.json_exporter import FASSUNG, JsonExporter
-from jira_timesheet.services.markdown_exporter import MarkdownExporter
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from ticketprofiler_tui.services.exporters import build_exporter, suggested_filename
+from ticketprofiler_tui.services.json_exporter import FASSUNG, JsonExporter
+from ticketprofiler_tui.services.markdown_exporter import MarkdownExporter
 
 
 @pytest.fixture

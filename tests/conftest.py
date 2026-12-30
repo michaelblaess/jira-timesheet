@@ -12,7 +12,7 @@ def isolierte_ablage(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pyte
     """Verlegt alles, was die Anwendung dauerhaft speichert, in einen Wegwerf-Ordner.
 
     Ohne das arbeiten die Tests auf der ECHTEN Ablage in
-    ``~/.jira-timesheet``: Einstellungen mit Zugangsdaten, die SQLite der
+    ``~/.ticketprofiler-tui``: Einstellungen mit Zugangsdaten, die SQLite der
     manuellen Zeiten, der Worklog-Cache und die Zustimmung zum
     Haftungshinweis. Belegt am 06.08.2026 - nach einem Testlauf standen
     frische ``manual-entries.db-wal``/``-shm`` neben Michaels echter
@@ -42,7 +42,7 @@ def isolierte_ablage(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pyte
 
         >>> manual_entry_service.DB_FILE = Path("C:/tmp/x.db")
         >>> ManualEntryService().db_path
-        WindowsPath('C:/Users/.../.jira-timesheet/manual-entries.db')
+        WindowsPath('C:/Users/.../.ticketprofiler-tui/manual-entries.db')
 
     Beides stand hier trotzdem jahrelang und sah aus, als wuerde es wirken -
     aufgefallen erst am 12.08.2026, als in einem automatisch aufgenommenen
@@ -55,10 +55,10 @@ def isolierte_ablage(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pyte
 
     from textual_widgets import DISCLAIMER_VERSION
 
-    from jira_timesheet.models.settings import Settings
-    from jira_timesheet.services import cache_service, manual_entry_service
+    from ticketprofiler_tui.models.settings import Settings
+    from ticketprofiler_tui.services import cache_service, manual_entry_service
 
-    ablage = tmp_path_factory.mktemp("jira-timesheet-home")
+    ablage = tmp_path_factory.mktemp("ticketprofiler-tui-home")
     monkeypatch.setattr(Settings, "SETTINGS_DIR", ablage)
     monkeypatch.setattr(Settings, "SETTINGS_FILE", ablage / "settings.json")
     monkeypatch.setattr(manual_entry_service, "DB_DIR", ablage)

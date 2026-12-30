@@ -6,8 +6,8 @@ from collections.abc import Iterator
 
 import pytest
 
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.widgets.calendar_view import CalendarView, WeekSummaryTile
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.widgets.calendar_view import CalendarView, WeekSummaryTile
 
 
 @pytest.fixture(params=["de", "en"])

@@ -18,21 +18,21 @@ import pytest
 from textual.widgets import Input, TabbedContent
 from textual_widgets import DISCLAIMER_VERSION
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.models.timesheet import WorklogEntry
-from jira_timesheet.screens.settings_screen import SettingsScreen
-from jira_timesheet.services import cache_service
-from jira_timesheet.services.cache_service import CacheService
-from jira_timesheet.services.duration import parse_number
-from jira_timesheet.services.jira_client import JiraClientError
-from jira_timesheet.services.manual_entry_service import ManualEntry
-from jira_timesheet.services.ticket_board import Board, Group, Role, Statistics, Ticket
-from jira_timesheet.widgets.config_panel import ConfigPanel
-from jira_timesheet.widgets.summary_panel import SummaryPanel
-from jira_timesheet.widgets.ticket_board_table import TicketBoardTable
-from jira_timesheet.widgets.timesheet_table import TimesheetTable
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.models.timesheet import WorklogEntry
+from ticketprofiler_tui.screens.settings_screen import SettingsScreen
+from ticketprofiler_tui.services import cache_service
+from ticketprofiler_tui.services.cache_service import CacheService
+from ticketprofiler_tui.services.duration import parse_number
+from ticketprofiler_tui.services.jira_client import JiraClientError
+from ticketprofiler_tui.services.manual_entry_service import ManualEntry
+from ticketprofiler_tui.services.ticket_board import Board, Group, Role, Statistics, Ticket
+from ticketprofiler_tui.widgets.config_panel import ConfigPanel
+from ticketprofiler_tui.widgets.summary_panel import SummaryPanel
+from ticketprofiler_tui.widgets.ticket_board_table import TicketBoardTable
+from ticketprofiler_tui.widgets.timesheet_table import TimesheetTable
 
 HOST = "https://geheim.example.com"
 MAIL = "ich@example.com"
@@ -71,19 +71,19 @@ def board() -> Board:
 
 
 @pytest.fixture
-def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JiraTimesheetApp:
+def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TicketProfilerApp:
     load_locale("de")
     monkeypatch.setattr(Settings, "SETTINGS_DIR", tmp_path)
     monkeypatch.setattr(Settings, "SETTINGS_FILE", tmp_path / "settings.json")
     monkeypatch.setattr(cache_service, "CACHE_DIR", tmp_path / "cache")
-    monkeypatch.setattr("jira_timesheet.app.JiraClient", FakeClient)
-    monkeypatch.setattr("jira_timesheet.services.jira_client.JiraClient", FakeClient)
+    monkeypatch.setattr("ticketprofiler_tui.app.JiraClient", FakeClient)
+    monkeypatch.setattr("ticketprofiler_tui.services.jira_client.JiraClient", FakeClient)
     FakeClient.calls, FakeClient.gate, FakeClient.error = [], None, None
 
     async def fake_board(*_: Any, **__: Any) -> Board:
         return board()
 
-    monkeypatch.setattr("jira_timesheet.app.load_board", fake_board)
+    monkeypatch.setattr("ticketprofiler_tui.app.load_board", fake_board)
     Settings(
         jira_host=HOST,
         jira_token="t",
@@ -93,7 +93,7 @@ def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JiraTimesheetApp:
         last_date_to="2025-02-28",
         team_members=[{"display_name": "Kollegin, Echte", "account_ids": ["a1"]}],
     ).save()
-    instance = JiraTimesheetApp()
+    instance = TicketProfilerApp()
     instance._disclaimer.record()
     assert instance._disclaimer.accepted_version == DISCLAIMER_VERSION
     return instance
@@ -111,25 +111,25 @@ async def settle(pilot: Any) -> None:
         await pilot.pause()
 
 
-async def loaded(app: JiraTimesheetApp, pilot: Any) -> None:
+async def loaded(app: TicketProfilerApp, pilot: Any) -> None:
     await until(pilot, lambda: app._timesheet is not None and not app._generating, "Monat geladen")
     await settle(pilot)
 
 
-async def open_tab(app: JiraTimesheetApp, pilot: Any, name: str) -> None:
+async def open_tab(app: TicketProfilerApp, pilot: Any, name: str) -> None:
     app.query_one("#view-tabs", TabbedContent).active = name
     await settle(pilot)
     assert app._active_tab() == name
 
 
-def summary(app: JiraTimesheetApp) -> str:
+def summary(app: TicketProfilerApp) -> str:
     return " ".join(f"{i.label} {i.value}" for i in app.query_one("#summary-panel", SummaryPanel)._items)
 
 
 # --- Monatswechsel ----------------------------------------------------------
 
 
-async def test_browsing_during_a_fetch_keeps_the_other_cache(app: JiraTimesheetApp) -> None:
+async def test_browsing_during_a_fetch_keeps_the_other_cache(app: TicketProfilerApp) -> None:
     january = [
         WorklogEntry(date(2025, 1, 7), "OFFEN-1", "", "Ich", "", 5.0),
         WorklogEntry(date(2025, 1, 8), "ARCHIV-1", "", "Ich", "", 3.0),
@@ -145,7 +145,7 @@ async def test_browsing_during_a_fetch_keeps_the_other_cache(app: JiraTimesheetA
     assert {e.ticket for e in CacheService.load(2025, 1, MAIL)} == {"OFFEN-1", "ARCHIV-1"}
 
 
-async def test_failed_month_change_leaves_nothing_to_export(app: JiraTimesheetApp) -> None:
+async def test_failed_month_change_leaves_nothing_to_export(app: TicketProfilerApp) -> None:
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         FakeClient.error = JiraClientError("weg")
@@ -155,7 +155,7 @@ async def test_failed_month_change_leaves_nothing_to_export(app: JiraTimesheetAp
         assert app.check_action("export", ()) is None
 
 
-async def test_failed_refresh_keeps_the_same_month(app: JiraTimesheetApp) -> None:
+async def test_failed_refresh_keeps_the_same_month(app: TicketProfilerApp) -> None:
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         FakeClient.error = JiraClientError("weg")
@@ -165,7 +165,7 @@ async def test_failed_refresh_keeps_the_same_month(app: JiraTimesheetApp) -> Non
         assert app.query_one("#timesheet-table", TimesheetTable)._row_entries
 
 
-async def test_manual_entry_needs_no_network(app: JiraTimesheetApp, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_manual_entry_needs_no_network(app: TicketProfilerApp, monkeypatch: pytest.MonkeyPatch) -> None:
     # Wie der laufende Monat: nie im Cache.
     monkeypatch.setattr(CacheService, "is_cacheable", staticmethod(lambda year, month: False))
     async with app.run_test(size=(140, 45)) as pilot:
@@ -179,7 +179,7 @@ async def test_manual_entry_needs_no_network(app: JiraTimesheetApp, monkeypatch:
         assert len(FakeClient.calls) == 1
 
 
-async def test_nothing_is_fetched_before_the_disclaimer(app: JiraTimesheetApp) -> None:
+async def test_nothing_is_fetched_before_the_disclaimer(app: TicketProfilerApp) -> None:
     (Settings.SETTINGS_DIR / "disclaimer.json").unlink()
     async with app.run_test(size=(140, 45)) as pilot:
         await settle(pilot)
@@ -189,7 +189,7 @@ async def test_nothing_is_fetched_before_the_disclaimer(app: JiraTimesheetApp) -
         await until(pilot, lambda: FakeClient.calls == [FEB], "erst nach Zustimmung")
 
 
-async def test_zero_jumps_to_the_current_month(app: JiraTimesheetApp) -> None:
+async def test_zero_jumps_to_the_current_month(app: TicketProfilerApp) -> None:
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         await pilot.press("0")
@@ -199,7 +199,7 @@ async def test_zero_jumps_to_the_current_month(app: JiraTimesheetApp) -> None:
 # --- Screenshot-Modus -------------------------------------------------------
 
 
-async def test_censorship_survives_month_change_and_refresh(app: JiraTimesheetApp) -> None:
+async def test_censorship_survives_month_change_and_refresh(app: TicketProfilerApp) -> None:
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         await open_tab(app, pilot, "tab-team")
@@ -219,7 +219,7 @@ async def test_censorship_survives_month_change_and_refresh(app: JiraTimesheetAp
             assert secret not in screen, secret
 
 
-async def test_no_action_on_an_invisible_row(app: JiraTimesheetApp) -> None:
+async def test_no_action_on_an_invisible_row(app: TicketProfilerApp) -> None:
     app._manual_entries.add(ManualEntry(date(2025, 2, 1), summary="Meine Zeit", hours=1.0))
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
@@ -239,7 +239,7 @@ def test_numbers_german_and_english(text: str, value: float | None) -> None:
     assert parse_number(text) == value
 
 
-async def test_settings_dialog(app: JiraTimesheetApp) -> None:
+async def test_settings_dialog(app: TicketProfilerApp) -> None:
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         app.action_show_settings()
@@ -269,9 +269,9 @@ async def test_settings_dialog(app: JiraTimesheetApp) -> None:
 # --- Ticketlisten -----------------------------------------------------------
 
 
-async def test_a_click_opens_a_ticket_once(app: JiraTimesheetApp, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_click_opens_a_ticket_once(app: TicketProfilerApp, monkeypatch: pytest.MonkeyPatch) -> None:
     opened: list[str] = []
-    monkeypatch.setattr("jira_timesheet.app.webbrowser.open", opened.append)
+    monkeypatch.setattr("ticketprofiler_tui.app.webbrowser.open", opened.append)
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         await open_tab(app, pilot, "tab-assigned")
@@ -285,7 +285,7 @@ async def test_a_click_opens_a_ticket_once(app: JiraTimesheetApp, monkeypatch: p
         assert opened == [f"{HOST}/1"] * 2
 
 
-async def test_collapsed_groups_leave_no_stale_rows(app: JiraTimesheetApp) -> None:
+async def test_collapsed_groups_leave_no_stale_rows(app: TicketProfilerApp) -> None:
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         await open_tab(app, pilot, "tab-assigned")
@@ -296,7 +296,7 @@ async def test_collapsed_groups_leave_no_stale_rows(app: JiraTimesheetApp) -> No
 
 
 async def test_statistics_are_fetched_again_after_refresh(
-    app: JiraTimesheetApp, monkeypatch: pytest.MonkeyPatch
+    app: TicketProfilerApp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fetched: list[int] = []
 
@@ -304,7 +304,7 @@ async def test_statistics_are_fetched_again_after_refresh(
         fetched.append(1)
         return Statistics()
 
-    monkeypatch.setattr("jira_timesheet.app.load_statistics", fake_statistics)
+    monkeypatch.setattr("ticketprofiler_tui.app.load_statistics", fake_statistics)
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         await open_tab(app, pilot, "tab-assigned")
@@ -314,7 +314,7 @@ async def test_statistics_are_fetched_again_after_refresh(
         await until(pilot, lambda: len(fetched) == 2, "F5 holt sie neu")
 
 
-async def test_analysis_without_network_is_a_message(app: JiraTimesheetApp) -> None:
+async def test_analysis_without_network_is_a_message(app: TicketProfilerApp) -> None:
     async with app.run_test(size=(140, 45)) as pilot:
         await loaded(app, pilot)
         app._fetch_ticket_report("GEHEIM-1")
@@ -327,7 +327,7 @@ async def test_analysis_without_network_is_a_message(app: JiraTimesheetApp) -> N
 
 @pytest.mark.parametrize("size", [(80, 24), (100, 30), (140, 45)])
 @pytest.mark.parametrize("tab", ["tab-list", "tab-relevant", "tab-team", "tab-new"])
-async def test_everything_important_is_on_screen(app: JiraTimesheetApp, size: tuple[int, int], tab: str) -> None:
+async def test_everything_important_is_on_screen(app: TicketProfilerApp, size: tuple[int, int], tab: str) -> None:
     async with app.run_test(size=size) as pilot:
         await loaded(app, pilot)
         await open_tab(app, pilot, tab)

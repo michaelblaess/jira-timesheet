@@ -12,9 +12,9 @@ import pytest
 from textual.app import App, ComposeResult
 from textual_widgets.keymap import KeymapStyle, find_collisions, function_key_number
 
-from jira_timesheet import keymap
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.widgets.resizable_data_table import ResizableDataTable
+from ticketprofiler_tui import keymap
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.widgets.resizable_data_table import ResizableDataTable
 
 # --- Die Tabelle der Anwendung --------------------------------------------------
 
@@ -226,7 +226,7 @@ async def test_grosses_g_springt_ans_ende() -> None:
 
 
 def test_uebersicht_zeigt_jede_aktion() -> None:
-    from jira_timesheet.screens.keymap_screen import _ist_grossschreibung
+    from ticketprofiler_tui.screens.keymap_screen import _ist_grossschreibung
 
     ergebnis = keymap.resolve(Settings(keymap_style="function_keys"))
     # Was die Seite je Zeile anzeigt - keine Aktion darf dabei ohne Taste
@@ -237,7 +237,7 @@ def test_uebersicht_zeigt_jede_aktion() -> None:
 
 
 def test_grossschreibung_wird_als_dublette_erkannt() -> None:
-    from jira_timesheet.screens.keymap_screen import _ist_grossschreibung
+    from ticketprofiler_tui.screens.keymap_screen import _ist_grossschreibung
 
     assert _ist_grossschreibung("Q")
     assert not _ist_grossschreibung("q")
@@ -266,7 +266,7 @@ def test_keine_meldung_nennt_eine_taste_woertlich() -> None:
         "notify.generate_first",
         "summary.generate_hint",
     )
-    wurzel = Path(__file__).resolve().parent.parent / "src/jira_timesheet/locale"
+    wurzel = Path(__file__).resolve().parent.parent / "src/ticketprofiler_tui/locale"
     for sprache in ("de", "en"):
         texte = json.loads((wurzel / f"{sprache}.json").read_text(encoding="utf-8"))
         for schluessel in betroffen:

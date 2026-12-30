@@ -19,10 +19,10 @@ from textual.app import App, ComposeResult
 from textual.widgets import Checkbox, DataTable, Input, Select
 from textual_plotext import PlotextPlot
 
-from jira_timesheet.i18n import load_locale, t
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.screens.settings_screen import SettingsScreen
-from jira_timesheet.services.ticket_board import (
+from ticketprofiler_tui.i18n import load_locale, t
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.screens.settings_screen import SettingsScreen
+from ticketprofiler_tui.services.ticket_board import (
     AgeBucket,
     Board,
     BoardConfig,
@@ -34,19 +34,19 @@ from jira_timesheet.services.ticket_board import (
     Ticket,
     build_board,
 )
-from jira_timesheet.services.ticket_board_loader import (
+from ticketprofiler_tui.services.ticket_board_loader import (
     MODE_ASSIGNED,
     MODE_RELEVANT,
     config_from,
     jqls_for,
 )
-from jira_timesheet.widgets.ticket_board_table import _COLUMNS, TicketBoardTable
+from ticketprofiler_tui.widgets.ticket_board_table import _COLUMNS, TicketBoardTable
 
 # Spalte, nach der die Sortiertests klicken. Ueber den Schluessel, nicht
 # als Zahl: eine eingeschobene Spalte verschiebt sonst den Index, und der
 # Test klickt danach woanders hin, ohne dass jemand es merkt.
 _SUMMARY_COL = [key for key, _ in _COLUMNS].index("summary")
-from jira_timesheet.widgets.ticket_stats_panel import TicketStatsPanel
+from ticketprofiler_tui.widgets.ticket_stats_panel import TicketStatsPanel
 
 TZ = dt.timezone(dt.timedelta(hours=2))
 NOW = dt.datetime(2026, 8, 5, 12, 0, tzinfo=TZ)
@@ -199,18 +199,13 @@ class _BoardApp(App[None]):
             id=f"board-{MODE_ASSIGNED}",
         )
 
-    def on_ticket_board_table_ticket_selected(
-        self, event: TicketBoardTable.TicketSelected
-    ) -> None:
+    def on_ticket_board_table_ticket_selected(self, event: TicketBoardTable.TicketSelected) -> None:
         self.gemeldet.append(event.ticket.key if event.ticket is not None else "None")
 
 
 def _rows(table: DataTable[Any]) -> list[list[str]]:
     """Liest die Tabelle als Liste von Zeilen aus reinem Text."""
-    return [
-        [str(cell) for cell in table.get_row_at(index)]
-        for index in range(table.row_count)
-    ]
+    return [[str(cell) for cell in table.get_row_at(index)] for index in range(table.row_count)]
 
 
 class TestKonfigurationsUebersetzung:
@@ -522,9 +517,7 @@ class TestAuswertung:
             def compose(self) -> ComposeResult:
                 yield TicketStatsPanel(MODE_ASSIGNED, id="board-stats")
 
-            def on_ticket_stats_panel_requested(
-                self, event: TicketStatsPanel.Requested
-            ) -> None:
+            def on_ticket_stats_panel_requested(self, event: TicketStatsPanel.Requested) -> None:
                 self.angefragt += 1
 
         app = _StatsApp()
@@ -547,9 +540,7 @@ class TestAuswertung:
             def compose(self) -> ComposeResult:
                 yield TicketStatsPanel(MODE_ASSIGNED, id="board-stats")
 
-            def on_ticket_stats_panel_requested(
-                self, event: TicketStatsPanel.Requested
-            ) -> None:
+            def on_ticket_stats_panel_requested(self, event: TicketStatsPanel.Requested) -> None:
                 self.angefragt += 1
 
         app = _StatsApp()
@@ -754,9 +745,9 @@ class TestVerdrahtung:
 
     async def test_ohne_zugang_wird_nichts_abgerufen(self) -> None:
         """Ein Abruf ohne Zugangsdaten liefe in einen Fehler statt in einen Hinweis."""
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app._settings.jira_host = ""
@@ -770,9 +761,9 @@ class TestVerdrahtung:
             assert app._board_loaded[MODE_ASSIGNED] is False
 
     async def test_zusammenfassung_zeigt_die_kennzahlen_der_ansicht(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app._board_loaded[MODE_ASSIGNED] = True
@@ -796,9 +787,9 @@ class TestVerdrahtung:
         Tasten fuer dieselbe Absicht. Seit dem 11.08.2026 gibt es nur noch
         F5, und die Taste gilt in jedem Reiter.
         """
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app._settings.jira_host = "https://beispiel.atlassian.net"
@@ -819,25 +810,21 @@ class TestVerdrahtung:
         # Gegenprobe zur Zusammenlegung: bliebe die Bindung bestehen, haetten
         # wir zwei Tasten fuer dieselbe Absicht - und der Footer waere wieder
         # doppelt belegt.
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
-            aktionen = {
-                binding.action
-                for bindings in app._bindings.key_to_bindings.values()
-                for binding in bindings
-            }
+            aktionen = {binding.action for bindings in app._bindings.key_to_bindings.values() for binding in bindings}
 
         assert "generate" not in aktionen
         assert "refresh" in aktionen
 
     async def test_geaenderte_zuordnung_verwirft_die_geladenen_ansichten(self) -> None:
         """Ein altes Board waere nach der Aenderung schlicht falsch."""
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
             vorher = app._board_fingerprint()
@@ -845,9 +832,9 @@ class TestVerdrahtung:
             assert app._board_fingerprint() != vorher
 
     async def test_stundenzettel_aktionen_ruhen_in_den_ticket_reitern(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app._board_loaded[MODE_ASSIGNED] = True
@@ -882,9 +869,9 @@ class TestKontextmenue:
         return app.screen
 
     async def test_rechtsklick_oeffnet_das_menue_statt_zu_beenden(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app._board_loaded[MODE_ASSIGNED] = True
@@ -898,9 +885,9 @@ class TestKontextmenue:
             assert type(screen).__name__ == "ContextMenuScreen"
 
     async def test_gewaehlte_aktion_kennt_ihr_ticket(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app._board_loaded[MODE_ASSIGNED] = True
@@ -910,7 +897,7 @@ class TestKontextmenue:
 
             geoeffnet: list[str] = []
             app._menu_ticket = _board().groups[0].tickets[0]
-            import jira_timesheet.app as app_modul
+            import ticketprofiler_tui.app as app_modul
 
             original = app_modul.webbrowser.open
             app_modul.webbrowser.open = lambda url, *a, **k: geoeffnet.append(str(url))
@@ -926,7 +913,7 @@ class TestAnonymisierung:
     """Fuer Screenshots duerfen keine echten Ticketdaten stehenbleiben."""
 
     def test_schluessel_titel_und_status_werden_ersetzt(self) -> None:
-        from jira_timesheet.services.anonymizer import anonymize_board
+        from ticketprofiler_tui.services.anonymizer import anonymize_board
 
         echt = _board()
         anonym = anonymize_board(echt)
@@ -938,7 +925,7 @@ class TestAnonymisierung:
 
     def test_aussage_des_bildes_bleibt_erhalten(self) -> None:
         """Was nichts verraet, muss stehenbleiben - sonst zeigt das Bild nichts."""
-        from jira_timesheet.services.anonymizer import anonymize_board
+        from ticketprofiler_tui.services.anonymizer import anonymize_board
 
         echt = _board()
         anonym = anonymize_board(echt)
@@ -947,20 +934,18 @@ class TestAnonymisierung:
         # Gruppen neu auf und kann deshalb anders sortiert sein.
         for kopie, original in zip(anonym.groups, echt.groups, strict=True):
             assert [x.markers for x in kopie.tickets] == [x.markers for x in original.tickets]
-            assert [x.idle_workdays for x in kopie.tickets] == [
-                x.idle_workdays for x in original.tickets
-            ]
+            assert [x.idle_workdays for x in kopie.tickets] == [x.idle_workdays for x in original.tickets]
 
     def test_verweis_zeigt_nicht_mehr_auf_die_echte_instanz(self) -> None:
-        from jira_timesheet.services.anonymizer import anonymize_board
+        from ticketprofiler_tui.services.anonymizer import anonymize_board
 
         for ticket in anonymize_board(_board()).tickets:
             assert "beispiel.atlassian.net" not in ticket.url
 
     async def test_umschalten_zeichnet_die_geladene_ansicht_neu(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app._board_loaded[MODE_ASSIGNED] = True
@@ -1075,9 +1060,7 @@ class TestBedienungDerGruppen:
             table = app.query_one(DataTable)
             spalte = table.columns[widget._col_keys[_SUMMARY_COL]]
             for _ in range(3):
-                table.post_message(
-                    DataTable.HeaderSelected(table, spalte.key, _SUMMARY_COL, spalte.label)
-                )
+                table.post_message(DataTable.HeaderSelected(table, spalte.key, _SUMMARY_COL, spalte.label))
                 await pilot.pause()
 
         assert widget._sort_col == ""

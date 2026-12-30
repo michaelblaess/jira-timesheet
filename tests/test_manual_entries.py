@@ -9,24 +9,24 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from jira_timesheet.models.export_column import (
+from ticketprofiler_tui.models.export_column import (
     COLUMN_DEFAULTS,
     ExportColumn,
     default_columns,
     parse_columns,
     pdf_column_widths,
 )
-from jira_timesheet.models.settings import (
+from ticketprofiler_tui.models.settings import (
     DEFAULT_CUSTOMERS,
     DEFAULT_MANUAL_COLOR,
     Settings,
     normalize_color,
 )
-from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
-from jira_timesheet.services.duration import format_hours, parse_hours
-from jira_timesheet.services.excel_exporter import ExcelExporter
-from jira_timesheet.services.manual_entry_service import ManualEntry, ManualEntryService
-from jira_timesheet.services.timesheet_service import TimesheetService
+from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from ticketprofiler_tui.services.duration import format_hours, parse_hours
+from ticketprofiler_tui.services.excel_exporter import ExcelExporter
+from ticketprofiler_tui.services.manual_entry_service import ManualEntry, ManualEntryService
+from ticketprofiler_tui.services.timesheet_service import TimesheetService
 
 
 @pytest.fixture

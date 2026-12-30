@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
 
 
 class TestWorklogEntry:

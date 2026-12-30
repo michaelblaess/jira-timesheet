@@ -19,14 +19,14 @@ from typing import Any
 import pytest
 from textual.widgets import TabbedContent
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.models.timesheet import WorklogEntry
-from jira_timesheet.services import cache_service
-from jira_timesheet.services.manual_entry_service import DB_FILE
-from jira_timesheet.widgets.summary_panel import SummaryPanel
-from jira_timesheet.widgets.year_panel import MonthTile, YearPanel
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.models.timesheet import WorklogEntry
+from ticketprofiler_tui.services import cache_service
+from ticketprofiler_tui.services.manual_entry_service import DB_FILE
+from ticketprofiler_tui.widgets.summary_panel import SummaryPanel
+from ticketprofiler_tui.widgets.year_panel import MonthTile, YearPanel
 
 # Reissleine, keine erwartete Dauer: wird sie erreicht, haengt etwas.
 _GEDULD_SECONDS = 10.0
@@ -99,7 +99,7 @@ async def _beruhigen(pilot: Any) -> None:
         await pilot.pause()
 
 
-async def _wechsle_zu(pilot: Any, app: JiraTimesheetApp, tab_id: str) -> None:
+async def _wechsle_zu(pilot: Any, app: TicketProfilerApp, tab_id: str) -> None:
     """Schaltet auf einen Reiter und wartet, bis der Wechsel wirklich haelt.
 
     Eine einzelne Zuweisung genuegt NICHT. Solange TabbedContent seine
@@ -138,12 +138,12 @@ def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def app(monkeypatch: pytest.MonkeyPatch) -> JiraTimesheetApp:
+def app(monkeypatch: pytest.MonkeyPatch) -> TicketProfilerApp:
     """Eine startklare App mit vorgetaeuschtem Jira-Zugang."""
-    monkeypatch.setattr("jira_timesheet.app.JiraClient", FakeJiraClient)
-    monkeypatch.setattr(JiraTimesheetApp, "_ask_disclaimer", lambda self: None)
+    monkeypatch.setattr("ticketprofiler_tui.app.JiraClient", FakeJiraClient)
+    monkeypatch.setattr(TicketProfilerApp, "_ask_disclaimer", lambda self: None)
 
-    instance = JiraTimesheetApp()
+    instance = TicketProfilerApp()
     instance._settings.jira_host = "https://example.atlassian.net"
     instance._settings.email = "test@example.com"
     instance._settings.jira_token = "geheim"
@@ -179,21 +179,19 @@ def meldungen(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return aufgezeichnet
 
 
-def _tabs(app: JiraTimesheetApp) -> list[str]:
+def _tabs(app: TicketProfilerApp) -> list[str]:
     """Die Reiter-Kennungen in ihrer Reihenfolge."""
     return [pane.id or "" for pane in app.query_one("#view-tabs", TabbedContent).query("TabPane")]
 
 
-async def test_manuelle_ablage_liegt_wirklich_im_testverzeichnis(
-    app: JiraTimesheetApp, tmp_path: Path
-) -> None:
+async def test_manuelle_ablage_liegt_wirklich_im_testverzeichnis(app: TicketProfilerApp, tmp_path: Path) -> None:
     """Die Anwendung darf im Test NICHT die echte Eintragsdatenbank oeffnen.
 
     Der uebliche Weg (``monkeypatch.setattr(ManualEntryService, "db_path", ...)``)
     ist WIRKUNGSLOS: der Dienst ist eine Dataclass, ihr Default steckt im
     erzeugten ``__init__`` und wird von einem spaeteren Klassenattribut nicht
     mehr gelesen. Drei Testdateien haben genau das getan und trotzdem die
-    Datei unter ``~/.jira-timesheet`` benutzt - aufgefallen erst, als in einem
+    Datei unter ``~/.ticketprofiler-tui`` benutzt - aufgefallen erst, als in einem
     automatisch aufgenommenen Screenshot echte manuelle Buchungen standen.
 
     Geprueft wird deshalb der TATSAECHLICH geoeffnete Pfad, nicht die Absicht.
@@ -202,22 +200,20 @@ async def test_manuelle_ablage_liegt_wirklich_im_testverzeichnis(
         await pilot.pause()
         benutzt = app._manual_entries.db_path
 
-    assert benutzt.parent == tmp_path, (
-        f"Die Anwendung benutzt {benutzt} statt einer Datei unter {tmp_path}"
-    )
+    assert benutzt.parent == tmp_path, f"Die Anwendung benutzt {benutzt} statt einer Datei unter {tmp_path}"
     # Ausdruecklich gegen die Produktivdatei, nicht gegen das Heimverzeichnis:
     # unter Windows liegt auch tmp_path darunter.
     assert benutzt != DB_FILE
 
 
-async def test_jahresansicht_ist_der_dritte_reiter(app: JiraTimesheetApp) -> None:
+async def test_jahresansicht_ist_der_dritte_reiter(app: TicketProfilerApp) -> None:
     """Sie steht direkt hinter dem Monat - wie in der Qt-Fassung."""
     async with app.run_test() as pilot:
         await pilot.pause()
         assert _tabs(app)[:3] == ["tab-list", "tab-calendar", "tab-year"]
 
 
-async def test_tab_laeuft_durch_alle_reiter(app: JiraTimesheetApp) -> None:
+async def test_tab_laeuft_durch_alle_reiter(app: TicketProfilerApp) -> None:
     """TAB darf keinen Reiter auslassen - und das darf nicht gepflegt werden muessen.
 
     Die Reihenfolge stand als Liste im Code und lief zweimal aus dem Tritt:
@@ -244,7 +240,7 @@ async def test_tab_laeuft_durch_alle_reiter(app: JiraTimesheetApp) -> None:
         assert app._active_tab() == vorhanden[0]
 
 
-async def test_taste_j_gibt_es_nicht_mehr(app: JiraTimesheetApp) -> None:
+async def test_taste_j_gibt_es_nicht_mehr(app: TicketProfilerApp) -> None:
     """Die Jahresansicht ist ein Reiter, kein Modal - also keine eigene Taste.
 
     Geprueft wird die Aktion, nicht der Buchstabe: "j" waere spaeter fuer
@@ -252,16 +248,12 @@ async def test_taste_j_gibt_es_nicht_mehr(app: JiraTimesheetApp) -> None:
     """
     async with app.run_test() as pilot:
         await pilot.pause()
-        aktionen = {
-            binding.action
-            for bindings in app._bindings.key_to_bindings.values()
-            for binding in bindings
-        }
+        aktionen = {binding.action for bindings in app._bindings.key_to_bindings.values() for binding in bindings}
         assert "show_year" not in aktionen
         assert not hasattr(app, "action_show_year")
 
 
-async def test_jahr_laedt_nicht_beim_start(app: JiraTimesheetApp) -> None:
+async def test_jahr_laedt_nicht_beim_start(app: TicketProfilerApp) -> None:
     """Beim Start laeuft nur der Monat - zwoelf Monate kosten zu viel Zeit."""
     async with app.run_test() as pilot:
         await pilot.pause()
@@ -271,7 +263,7 @@ async def test_jahr_laedt_nicht_beim_start(app: JiraTimesheetApp) -> None:
         assert app._year_loaded_for is None
 
 
-async def test_erster_blick_in_den_reiter_laedt(app: JiraTimesheetApp) -> None:
+async def test_erster_blick_in_den_reiter_laedt(app: TicketProfilerApp) -> None:
     """Der Wechsel in den Reiter stoesst den Abruf an und fuellt die Kacheln."""
     async with app.run_test() as pilot:
         await pilot.pause()
@@ -283,7 +275,9 @@ async def test_erster_blick_in_den_reiter_laedt(app: JiraTimesheetApp) -> None:
             pilot,
             lambda: app._year_loaded_for == _JAHR,
             "das Jahr ist geladen",
-            lambda: f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}",
+            lambda: (
+                f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}"
+            ),
         )
 
         # Nur vergangene Monate werden geholt - kuenftige haben nichts zu bieten.
@@ -298,7 +292,7 @@ async def test_erster_blick_in_den_reiter_laedt(app: JiraTimesheetApp) -> None:
         assert "8,0h" in januar.render().plain
 
 
-async def test_zweiter_blick_laedt_nicht_erneut(app: JiraTimesheetApp) -> None:
+async def test_zweiter_blick_laedt_nicht_erneut(app: TicketProfilerApp) -> None:
     """Hin- und Herwechseln darf keinen zweiten Abruf ausloesen."""
     async with app.run_test() as pilot:
         await pilot.pause()
@@ -309,7 +303,9 @@ async def test_zweiter_blick_laedt_nicht_erneut(app: JiraTimesheetApp) -> None:
             pilot,
             lambda: app._year_loaded_for == _JAHR,
             "das Jahr ist geladen",
-            lambda: f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}",
+            lambda: (
+                f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}"
+            ),
         )
         nach_dem_ersten = len(FakeJiraClient.calls)
 
@@ -321,7 +317,7 @@ async def test_zweiter_blick_laedt_nicht_erneut(app: JiraTimesheetApp) -> None:
         assert len(FakeJiraClient.calls) == nach_dem_ersten
 
 
-async def test_jahreswechsel_verwirft_den_stand(app: JiraTimesheetApp) -> None:
+async def test_jahreswechsel_verwirft_den_stand(app: TicketProfilerApp) -> None:
     """Ein anderes Jahr in den Einstellungen macht den geladenen Stand ungueltig.
 
     Ohne das zeigte der Reiter weiter die Kacheln des alten Jahres - unter
@@ -335,7 +331,9 @@ async def test_jahreswechsel_verwirft_den_stand(app: JiraTimesheetApp) -> None:
             pilot,
             lambda: app._year_loaded_for == _JAHR,
             "das Jahr ist geladen",
-            lambda: f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}",
+            lambda: (
+                f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}"
+            ),
         )
 
         app._on_settings_closed({"year": _JAHR - 1})
@@ -347,7 +345,7 @@ async def test_jahreswechsel_verwirft_den_stand(app: JiraTimesheetApp) -> None:
         assert app.query_one("#year-panel", YearPanel).year == _JAHR - 1
 
 
-async def test_manuelle_buchung_verwirft_den_stand(app: JiraTimesheetApp) -> None:
+async def test_manuelle_buchung_verwirft_den_stand(app: TicketProfilerApp) -> None:
     """Die Jahressumme enthaelt die manuellen Zeiten - eine neue macht sie falsch."""
     async with app.run_test() as pilot:
         await pilot.pause()
@@ -357,7 +355,9 @@ async def test_manuelle_buchung_verwirft_den_stand(app: JiraTimesheetApp) -> Non
             pilot,
             lambda: app._year_loaded_for == _JAHR,
             "das Jahr ist geladen",
-            lambda: f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}",
+            lambda: (
+                f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}"
+            ),
         )
 
         await _wechsle_zu(pilot, app, "tab-list")
@@ -366,7 +366,7 @@ async def test_manuelle_buchung_verwirft_den_stand(app: JiraTimesheetApp) -> Non
         assert app._year_loaded_for is None
 
 
-async def test_kennzahlen_zeigen_das_jahr_nicht_den_monat(app: JiraTimesheetApp) -> None:
+async def test_kennzahlen_zeigen_das_jahr_nicht_den_monat(app: TicketProfilerApp) -> None:
     """Unter einem Jahresraster duerfen keine Monatszahlen stehen.
 
     Beide Leisten benutzen dieselben Beschriftungen ("Ist", "Soll") - stuende
@@ -385,7 +385,9 @@ async def test_kennzahlen_zeigen_das_jahr_nicht_den_monat(app: JiraTimesheetApp)
             pilot,
             lambda: app._year_loaded_for == _JAHR,
             "das Jahr ist geladen",
-            lambda: f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}",
+            lambda: (
+                f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}"
+            ),
         )
 
         await _wechsle_zu(pilot, app, "tab-list")
@@ -405,9 +407,7 @@ async def test_kennzahlen_zeigen_das_jahr_nicht_den_monat(app: JiraTimesheetApp)
         assert panel.total_hours > 8.0
 
 
-async def test_meldungen_im_reiter_tragen_kein_markup(
-    app: JiraTimesheetApp, meldungen: list[str]
-) -> None:
+async def test_meldungen_im_reiter_tragen_kein_markup(app: TicketProfilerApp, meldungen: list[str]) -> None:
     """Im Reiter steht Klartext, keine Rich-Auszeichnung.
 
     Die log.*-Texte tragen Markup ("[bold]Lade Jahresdaten ...[/bold]"), weil
@@ -422,7 +422,9 @@ async def test_meldungen_im_reiter_tragen_kein_markup(
             pilot,
             lambda: app._year_loaded_for == _JAHR,
             "das Jahr ist geladen",
-            lambda: f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}",
+            lambda: (
+                f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}"
+            ),
         )
 
     assert meldungen, "es kam ueberhaupt keine Meldung im Reiter an"
@@ -431,7 +433,7 @@ async def test_meldungen_im_reiter_tragen_kein_markup(
 
 
 async def test_fehlermeldung_im_reiter_traegt_kein_markup(
-    app: JiraTimesheetApp, meldungen: list[str], monkeypatch: pytest.MonkeyPatch
+    app: TicketProfilerApp, meldungen: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Auch der Fehlerfall - dort war log.error mit [red bold] im Einsatz."""
 
@@ -439,7 +441,7 @@ async def test_fehlermeldung_im_reiter_traegt_kein_markup(
         async def get_worklogs(self, date_from: date, date_to: date) -> list[WorklogEntry]:
             raise RuntimeError("Netz weg")
 
-    monkeypatch.setattr("jira_timesheet.app.JiraClient", KaputterClient)
+    monkeypatch.setattr("ticketprofiler_tui.app.JiraClient", KaputterClient)
 
     async with app.run_test() as pilot:
         await pilot.pause()
@@ -457,9 +459,7 @@ async def test_fehlermeldung_im_reiter_traegt_kein_markup(
     assert "Netz weg" in meldungen[-1]
 
 
-async def test_fehlender_zugang_meldet_im_reiter_ohne_markup(
-    app: JiraTimesheetApp, meldungen: list[str]
-) -> None:
+async def test_fehlender_zugang_meldet_im_reiter_ohne_markup(app: TicketProfilerApp, meldungen: list[str]) -> None:
     """Ohne Jira-Zugang steht der Hinweis im Reiter, ebenfalls als Klartext.
 
     Schaltet bewusst OHNE vorherigen Loop-Durchlauf um - das ist die Lage, in
@@ -475,7 +475,9 @@ async def test_fehlender_zugang_meldet_im_reiter_ohne_markup(
             pilot,
             lambda: bool(meldungen),
             "der Hinweis steht im Reiter",
-            lambda: f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}",
+            lambda: (
+                f"aktiver Reiter={app._active_tab()!r}, Jahr geladen fuer={app._year_loaded_for}, Abrufe={len(FakeJiraClient.calls)}"
+            ),
         )
 
     assert app._year_loaded_for is None
@@ -483,7 +485,7 @@ async def test_fehlender_zugang_meldet_im_reiter_ohne_markup(
     assert not mit_markup, f"Rich-Markup in der Reiter-Meldung: {mit_markup}"
 
 
-async def test_stundenzettel_tasten_sind_im_jahresreiter_aus(app: JiraTimesheetApp) -> None:
+async def test_stundenzettel_tasten_sind_im_jahresreiter_aus(app: TicketProfilerApp) -> None:
     """Ohne markierbare Zeile darf die Taste nicht angeboten werden.
 
     Der Cursor steht in der (unsichtbaren) Liste weiter auf einer Zeile - eine

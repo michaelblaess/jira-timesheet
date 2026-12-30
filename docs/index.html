@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Jira Timesheet - Stundenzettel aus Jira Worklogs</title>
+  <title>TicketProfiler - Stundenzettel aus Jira Worklogs</title>
   <link rel="stylesheet" href="css/precision.css">
   <style>
     .gallery { padding: 0 32px 80px; max-width: var(--max-width); margin: 0 auto; }
@@ -31,14 +31,14 @@
   <!-- ═══ HEADER ═══ -->
   <header class="header">
     <div class="header-left">
-      <span class="header-repo">jira-timesheet</span>
+      <span class="header-repo">ticketprofiler-tui</span>
     </div>
     <div class="header-right">
       <a href="#features" class="header-link">Features</a>
       <a href="#keys" class="header-link">Tastenkürzel</a>
       <a href="#install" class="header-link">Installation</a>
       <a href="#prerequisites" class="header-link">Voraussetzungen</a>
-      <a href="https://github.com/michaelblaess/jira-timesheet" class="header-link">GitHub</a>
+      <a href="https://github.com/michaelblaess/ticketprofiler-tui" class="header-link">GitHub</a>
       <button class="theme-toggle" onclick="toggleTheme()" aria-label="Theme wechseln">
         <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
@@ -49,16 +49,16 @@
   <!-- ═══ HERO ═══ -->
   <section class="hero">
     <div class="hero-badge"><span class="dot"></span> Open Source TUI Tool · v1.28.0</div>
-    <h1>Jira <span class="accent">Timesheet</span></h1>
+    <h1>Ticket<span class="accent">Profiler</span></h1>
     <p class="hero-description">Terminal-basierte Anwendung für Stundenzettel aus Jira-Worklogs - inklusive manueller Nacherfassung für Zeiten, die nicht in Jira gebucht sind. Sechs Ansichten, Export nach Excel, PDF, JSON und Markdown, Feiertagskalender, Planungsmodus, Buchungsarten für Rufbereitschaft und Jahresprognose.</p>
     <div class="hero-actions">
-      <a href="https://github.com/michaelblaess/jira-timesheet" class="btn btn-primary">
+      <a href="https://github.com/michaelblaess/ticketprofiler-tui" class="btn btn-primary">
         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
         GitHub Repository
       </a>
       <a href="#install" class="btn btn-secondary">Installation</a>
     </div>
-    <img src="images/teaser.png" alt="jira-timesheet" style="width: 100%; max-width: 1040px; margin: 44px auto 0; display: block; border-radius: var(--radius-lg); box-shadow: var(--shadow-elevated);">
+    <img src="images/teaser.png" alt="ticketprofiler-tui" style="width: 100%; max-width: 1040px; margin: 44px auto 0; display: block; border-radius: var(--radius-lg); box-shadow: var(--shadow-elevated);">
   </section>
 
   <!-- ═══ SCREENSHOT GALLERY ═══ -->
@@ -290,16 +290,16 @@
       <div class="install-card">
         <div class="install-icon">💻</div>
         <h3>Windows (PowerShell)</h3>
-        <pre class="install-code">irm https://raw.githubusercontent.com/michaelblaess/jira-timesheet/main/install.ps1 | iex</pre>
+        <pre class="install-code">irm https://raw.githubusercontent.com/michaelblaess/ticketprofiler-tui/main/install.ps1 | iex</pre>
       </div>
       <div class="install-card">
         <div class="install-icon">🐧</div>
         <h3>Linux / macOS</h3>
-        <pre class="install-code">curl -fsSL https://raw.githubusercontent.com/michaelblaess/jira-timesheet/main/install.sh | bash</pre>
+        <pre class="install-code">curl -fsSL https://raw.githubusercontent.com/michaelblaess/ticketprofiler-tui/main/install.sh | bash</pre>
       </div>
     </div>
     <p style="text-align: center; color: var(--text-tertiary); font-size: 0.8rem; margin-top: 16px;">
-      Voraussetzung: Python 3.10+ · Danach einfach <code style="color: var(--accent);">jira-timesheet</code> im Terminal eingeben.
+      Voraussetzung: Python 3.12+ · Danach einfach <code style="color: var(--accent);">ticketprofiler-tui</code> im Terminal eingeben.
     </p>
   </section>
 
@@ -328,7 +328,7 @@
       </div>
     </div>
     <p style="text-align: center; color: var(--text-tertiary); font-size: 0.8rem; margin-top: 16px;">
-      Schritt für Schritt steht das in der <a href="https://github.com/michaelblaess/jira-timesheet/blob/main/README.de.md#voraussetzungen" style="color: var(--accent);">README</a>.
+      Schritt für Schritt steht das in der <a href="https://github.com/michaelblaess/ticketprofiler-tui/blob/main/README.de.md#voraussetzungen" style="color: var(--accent);">README</a>.
     </p>
   </section>
 
@@ -339,7 +339,7 @@
     <div class="section-label">Technologie</div>
     <h2 class="section-title">Tech Stack</h2>
     <div class="stack">
-      <span class="stack-badge">Python 3.10+</span>
+      <span class="stack-badge">Python 3.12+</span>
       <span class="stack-badge">Textual</span>
       <span class="stack-badge">Rich</span>
       <span class="stack-badge">httpx</span>
@@ -364,7 +364,7 @@
     <div class="footer-inner">
       <span>Apache License 2.0</span>
       <span class="footer-sep">·</span>
-      <a href="https://github.com/michaelblaess/jira-timesheet">GitHub</a>
+      <a href="https://github.com/michaelblaess/ticketprofiler-tui">GitHub</a>
       <span class="footer-sep">·</span>
       <a href="https://www.michaelblaess.de/">Michael Blaess</a>
     </div>

@@ -1,13 +1,13 @@
 """Startet das Programm wirklich - als Unterprozess, nicht per Import.
 
-Der Import allein beweist gar nichts: bei ``import jira_timesheet.__main__``
+Der Import allein beweist gar nichts: bei ``import ticketprofiler_tui.__main__``
 ist ``__name__`` nicht ``"__main__"``, der Startblock am Dateiende feuert also
 nie, und Python parst die Datei vollstaendig durch. Jeder Name ist danach
 gebunden - auch einer, der zur echten Laufzeit noch gar nicht existiert.
 
 Genau daran ist v1.15.1 vorbeigelaufen: der Startblock stand mitten in der
 Datei, vor den Funktionen, die ``main()`` als Erstes aufruft. Die gesamte
-Testsuite blieb gruen, waehrend ``python -m jira_timesheet`` mit einem
+Testsuite blieb gruen, waehrend ``python -m ticketprofiler_tui`` mit einem
 NameError abbrach. Nur ein echter Prozessstart kann diesen Fehler sehen.
 """
 
@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PAKET = "jira_timesheet"
+PAKET = "ticketprofiler_tui"
 
 
 def test_programmstart_ueber_python_m(tmp_path: Path) -> None:
@@ -36,8 +36,7 @@ def test_programmstart_ueber_python_m(tmp_path: Path) -> None:
     """
     ergebnis = _starten(_wegwerf_home(tmp_path))
     assert ergebnis.returncode == 0, (
-        f"Programmstart fehlgeschlagen (Exit {ergebnis.returncode}). "
-        f"Fehlerausgabe: {ergebnis.stderr}"
+        f"Programmstart fehlgeschlagen (Exit {ergebnis.returncode}). Fehlerausgabe: {ergebnis.stderr}"
     )
 
 
@@ -59,9 +58,7 @@ def test_sitzungsklammer_wird_geschlossen(tmp_path: Path) -> None:
     assert treffer, "fault.log wurde nicht angelegt"
     inhalt = treffer[0].read_text(encoding="utf-8")
     assert "===== Start" in inhalt, inhalt
-    assert "===== Ende" in inhalt, (
-        f"Ende-Zeile fehlt - die Sitzungsklammer bleibt offen. Inhalt: {inhalt}"
-    )
+    assert "===== Ende" in inhalt, f"Ende-Zeile fehlt - die Sitzungsklammer bleibt offen. Inhalt: {inhalt}"
 
 
 def _wegwerf_home(ziel: Path) -> dict[str, str]:

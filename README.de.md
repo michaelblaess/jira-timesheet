@@ -1,4 +1,4 @@
-# Jira Timesheet
+# TicketProfiler
 
 <p align="center">
   <img src="docs/flags/gb.svg" height="13" alt=""> <a href="README.md">English</a> ·
@@ -7,20 +7,23 @@
 
 ---
 
-[![Stars](https://img.shields.io/github/stars/michaelblaess/jira-timesheet?logo=github&logoColor=white&color=fbbf24)](https://github.com/michaelblaess/jira-timesheet/stargazers)
-[![Forks](https://img.shields.io/github/forks/michaelblaess/jira-timesheet?logo=github&logoColor=white&color=34d399)](https://github.com/michaelblaess/jira-timesheet/network/members)
-[![Issues](https://img.shields.io/github/issues/michaelblaess/jira-timesheet?logo=github&logoColor=white&color=f87171)](https://github.com/michaelblaess/jira-timesheet/issues)
-[![Pull Requests](https://img.shields.io/github/issues-pr/michaelblaess/jira-timesheet?logo=github&logoColor=white&color=a78bfa)](https://github.com/michaelblaess/jira-timesheet/pulls)
+[![Stars](https://img.shields.io/github/stars/michaelblaess/ticketprofiler-tui?logo=github&logoColor=white&color=fbbf24)](https://github.com/michaelblaess/ticketprofiler-tui/stargazers)
+[![Forks](https://img.shields.io/github/forks/michaelblaess/ticketprofiler-tui?logo=github&logoColor=white&color=34d399)](https://github.com/michaelblaess/ticketprofiler-tui/network/members)
+[![Issues](https://img.shields.io/github/issues/michaelblaess/ticketprofiler-tui?logo=github&logoColor=white&color=f87171)](https://github.com/michaelblaess/ticketprofiler-tui/issues)
+[![Pull Requests](https://img.shields.io/github/issues-pr/michaelblaess/ticketprofiler-tui?logo=github&logoColor=white&color=a78bfa)](https://github.com/michaelblaess/ticketprofiler-tui/pulls)
 
-[![Last Commit](https://img.shields.io/github/last-commit/michaelblaess/jira-timesheet?logo=git&logoColor=white&color=3b82f6)](https://github.com/michaelblaess/jira-timesheet/commits/main)
+[![Last Commit](https://img.shields.io/github/last-commit/michaelblaess/ticketprofiler-tui?logo=git&logoColor=white&color=3b82f6)](https://github.com/michaelblaess/ticketprofiler-tui/commits/main)
 [![License](https://img.shields.io/badge/license-Apache_2.0-3b82f6)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12+-3b82f6?logo=python&logoColor=white)](https://www.python.org/)
 
-Terminal-basierte Anwendung (TUI) für Stundenzettel aus Jira-Worklogs — inklusive manueller Nacherfassung für Zeiten, die nicht in Jira gebucht sind.
+**Ticket-Einblicke und Stundenzettel für Jira.** Eine Terminal-Anwendung (TUI), die deine Tickets, ihre Geschichte und deine Buchungen zeigt — inklusive manueller Nacherfassung für Zeiten, die nicht in Jira gebucht sind.
 
 <p align="center">
-  <img src="docs/images/teaser.png" width="70%" alt="jira-timesheet">
+  <img src="docs/images/teaser.png" width="70%" alt="ticketprofiler-tui">
 </p>
+
+> **TicketProfiler hieß bis Version 1.29 jira-timesheet.** Einstellungen, Cache und manuelle Zeiten werden beim
+> ersten Start aus `~/.jira-timesheet` kopiert, der alte Ordner bleibt als Sicherung liegen.
 
 > **Disclaimer:** Dieses Projekt ist **nicht** von Atlassian entwickelt, unterstützt oder autorisiert. "Jira" und "Atlassian" sind eingetragene Markenzeichen von [Atlassian Corporation](https://www.atlassian.com/). Dieses Tool nutzt die öffentliche Jira REST API und steht in keiner Verbindung zu Atlassian.
 
@@ -206,15 +209,15 @@ nur die feinere Unterscheidung fehlt - etwa zwischen "wartet auf Freigabe" und
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/michaelblaess/jira-timesheet/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/michaelblaess/ticketprofiler-tui/main/install.ps1 | iex
 ```
 
 **Linux/macOS:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/michaelblaess/jira-timesheet/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/michaelblaess/ticketprofiler-tui/main/install.sh | bash
 ```
 
-Danach einfach `jira-timesheet` im Terminal eingeben.
+Danach einfach `ticketprofiler-tui` im Terminal eingeben.
 
 ### Manuelle Installation (aus dem Quellcode)
 
@@ -236,16 +239,16 @@ Danach das Terminal einmal schließen und neu öffnen, dann:
 
 **Windows (PowerShell):**
 ```powershell
-git clone https://github.com/michaelblaess/jira-timesheet.git
-cd jira-timesheet
+git clone https://github.com/michaelblaess/ticketprofiler-tui.git
+cd ticketprofiler-tui
 ./bootstrap.ps1
 ./run.ps1
 ```
 
 **Linux/macOS:**
 ```bash
-git clone https://github.com/michaelblaess/jira-timesheet.git
-cd jira-timesheet
+git clone https://github.com/michaelblaess/ticketprofiler-tui.git
+cd ticketprofiler-tui
 ./bootstrap.sh
 ./run.sh
 ```
@@ -261,19 +264,19 @@ zieht.
 ## Benutzung
 
 ```bash
-jira-timesheet
+ticketprofiler-tui
 ```
 
 ### Haftungshinweis beim ersten Start
 
 Beim ersten Start erscheint ein Hinweis, der bestätigt werden muss - ohne Zustimmung beendet sich das Programm. Grund: Das Werkzeug liest über die Jira-REST-API Arbeitszeit-Buchungen aus einem fremden System. Welche Vorgänge und Worklogs dabei sichtbar werden, bestimmen allein die Berechtigungen des verwendeten Zugangs, und je nach Rechtevergabe gehören dazu auch Buchungen anderer Personen. Mit der Bestätigung erklärst Du, das Programm nur gegen dazu berechtigte Jira-Instanzen einzusetzen und nur Daten auszuwerten, zu deren Verarbeitung Du befugt bist.
 
-Die Zustimmung wird in `~/.jira-timesheet/disclaimer.json` festgehalten und nur erneut abgefragt, wenn sich der Wortlaut ändert. Den Speicherort zeigt der Reiter "Speicherort" im Einstellungsdialog - dort lässt sich die Datei auch löschen, um den Hinweis wieder anzuzeigen.
+Die Zustimmung wird in `~/.ticketprofiler-tui/disclaimer.json` festgehalten und nur erneut abgefragt, wenn sich der Wortlaut ändert. Den Speicherort zeigt der Reiter "Speicherort" im Einstellungsdialog - dort lässt sich die Datei auch löschen, um den Hinweis wieder anzuzeigen.
 
 Die Oberflächensprache (Deutsch/Englisch) folgt dem `--lang`-Flag — die Wahl wird gespeichert und ist auch im Settings-Dialog umschaltbar:
 
 ```bash
-jira-timesheet --lang en
+ticketprofiler-tui --lang en
 ```
 
 Beim ersten Start `S` für Settings drücken und konfigurieren - woher Token
@@ -294,7 +297,7 @@ Datum, Ticket, Beschreibung, Kunde und Aufwand. Der Aufwand darf so geschrieben
 werden, wie man ihn ohnehin notiert: `3h 30m`, `3:30`, `3,5` oder `45m`.
 
 Diese Einträge landen in einer eigenen SQLite-Datei
-(`~/.jira-timesheet/manual-entries.db`) und **nie** im Jira-Cache. Sie zählen
+(`~/.ticketprofiler-tui/manual-entries.db`) und **nie** im Jira-Cache. Sie zählen
 überall mit — Tagessumme, Monatssumme, Soll/Ist, Monatsansicht, Jahresansicht,
 Excel und PDF — und sind farblich markiert, damit auf einen Blick klar ist,
 was aus Jira kommt und was nicht. Wie viel davon manuell erfasst wurde, steht
@@ -480,7 +483,7 @@ Standardausgabe. Ein anderes Werkzeug kann sie anzeigen, ohne selbst mit Jira zu
 ohne die Zugangsdaten zu kennen:
 
 ```bash
-jira-timesheet --new-tickets-json --days 2
+ticketprofiler-tui --new-tickets-json --days 2
 ```
 
 `--days` zählt Arbeitstage zurück, heute ist immer dabei. Ohne die Angabe gilt der Zeitraum,
@@ -576,7 +579,7 @@ Gilt nur, solange eine Tabelle den Fokus hat.
 ### Einzelne Tasten selbst belegen
 
 Wenn dein Terminal eine Taste abfängt, biege sie in
-`~/.jira-timesheet/settings.json` unter `keymap_custom` um:
+`~/.ticketprofiler-tui/settings.json` unter `keymap_custom` um:
 
 ```json
 "keymap_custom": {
@@ -591,7 +594,7 @@ ihre letzte Taste, wird das im Log gemeldet statt stillschweigend hingenommen.
 
 ## Konfiguration
 
-Settings werden in `~/.jira-timesheet/settings.json` gespeichert:
+Settings werden in `~/.ticketprofiler-tui/settings.json` gespeichert:
 
 | Einstellung | Beschreibung | Default |
 |-------------|-------------|---------|
@@ -679,19 +682,19 @@ Ein Hänger hinterlässt keinen Absturzbericht - es ist ja nichts abgestürzt.
 
 **macOS:**
 ```bash
-pgrep -fl jira_timesheet
-top -l 2 -pid $(pgrep -f jira_timesheet | head -1) | grep -E "^PID|python"
+pgrep -fl ticketprofiler_tui
+top -l 2 -pid $(pgrep -f ticketprofiler_tui | head -1) | grep -E "^PID|python"
 ```
 
 **Linux:**
 ```bash
-pgrep -fl jira_timesheet
-top -b -n 2 -p $(pgrep -f jira_timesheet | head -1) | grep -E "^ *PID|python"
+pgrep -fl ticketprofiler_tui
+top -b -n 2 -p $(pgrep -f ticketprofiler_tui | head -1) | grep -E "^ *PID|python"
 ```
 
 **Windows (PowerShell, zweites Fenster):**
 ```powershell
-$p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*jira_timesheet*' }
+$p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*ticketprofiler_tui*' }
 Get-Process -Id $p.ProcessId | Select-Object Id, CPU
 Start-Sleep 3
 Get-Process -Id $p.ProcessId | Select-Object Id, CPU

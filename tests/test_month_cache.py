@@ -11,10 +11,10 @@ from datetime import date
 
 import pytest
 
-from jira_timesheet.models.timesheet import WorklogEntry
-from jira_timesheet.services import cache_service
-from jira_timesheet.services.cache_service import CacheService
-from jira_timesheet.services.month_cache import (
+from ticketprofiler_tui.models.timesheet import WorklogEntry
+from ticketprofiler_tui.services import cache_service
+from ticketprofiler_tui.services.cache_service import CacheService
+from ticketprofiler_tui.services.month_cache import (
     months_between,
     reconcile,
 )
@@ -121,7 +121,7 @@ class TestMonate:
 
 def test_der_cache_liegt_im_testordner() -> None:
     """Die Isolierung aus conftest.py - sonst liest ein Test den echten Cache."""
-    assert ".jira-timesheet" not in str(cache_service.CACHE_DIR)
+    assert ".ticketprofiler-tui" not in str(cache_service.CACHE_DIR)
 
 
 @pytest.fixture(autouse=True)
@@ -139,7 +139,7 @@ class TestF5InDerTui:
     def test_refresh_behaelt_das_archivierte_ticket(self) -> None:
         from types import SimpleNamespace
 
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
         CacheService.save(2025, 2, MAIL, [_eintrag("A-1", date(2025, 2, 3)), _eintrag("A-2", date(2025, 2, 4), 5)])
         protokoll: list[str] = []
@@ -150,7 +150,7 @@ class TestF5InDerTui:
         app = SimpleNamespace(settings=None, _settings=SimpleNamespace(email=MAIL), _write_log=protokoll.append)
         client = SimpleNamespace(is_issue_visible=unsichtbar)
         eintraege = asyncio.run(
-            JiraTimesheetApp._reconcile_with_cache(
+            TicketProfilerApp._reconcile_with_cache(
                 app,  # type: ignore[arg-type]
                 client,  # type: ignore[arg-type]
                 [_eintrag("A-1", date(2025, 2, 3))],

@@ -18,19 +18,19 @@ import openpyxl
 import pytest
 import respx
 
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.models.timesheet import Timesheet, WorklogEntry
-from jira_timesheet.services import cache_service, month_cache, pdf_exporter
-from jira_timesheet.services.cache_service import CacheService
-from jira_timesheet.services.duration import parse_hours
-from jira_timesheet.services.excel_exporter import ExcelExporter
-from jira_timesheet.services.jira_client import JiraClient, JiraClientError
-from jira_timesheet.services.markdown_exporter import MarkdownExporter
-from jira_timesheet.services.pdf_exporter import PdfExporter
-from jira_timesheet.services.ticket_board import relevant_jql
-from jira_timesheet.services.ticket_report import lifecycle
-from jira_timesheet.services.timesheet_service import TimesheetService
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.models.timesheet import Timesheet, WorklogEntry
+from ticketprofiler_tui.services import cache_service, month_cache, pdf_exporter
+from ticketprofiler_tui.services.cache_service import CacheService
+from ticketprofiler_tui.services.duration import parse_hours
+from ticketprofiler_tui.services.excel_exporter import ExcelExporter
+from ticketprofiler_tui.services.jira_client import JiraClient, JiraClientError
+from ticketprofiler_tui.services.markdown_exporter import MarkdownExporter
+from ticketprofiler_tui.services.pdf_exporter import PdfExporter
+from ticketprofiler_tui.services.ticket_board import relevant_jql
+from ticketprofiler_tui.services.ticket_report import lifecycle
+from ticketprofiler_tui.services.timesheet_service import TimesheetService
 
 HOST = "https://example.atlassian.net"
 API = f"{HOST}/rest/api/3"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh - starts jira-timesheet from source.
+# run.sh - starts ticketprofiler-tui from source.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -8,4 +8,4 @@ if [ ! -d ".venv" ]; then
     exit 1
 fi
 
-.venv/bin/python -m jira_timesheet "$@"
+.venv/bin/python -m ticketprofiler_tui "$@"

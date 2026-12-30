@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# run.ps1 - starts jira-timesheet from source.
+# run.ps1 - starts ticketprofiler-tui from source.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -16,7 +16,7 @@ $ErrorActionPreference = "Continue"
 # abbricht - PowerShell fuehrt finally auch bei Unterbrechung aus.
 $code = 0
 try {
-    & ".venv\Scripts\python.exe" -m jira_timesheet @args
+    & ".venv\Scripts\python.exe" -m ticketprofiler_tui @args
     $code = $LASTEXITCODE
 } finally {
     # Terminal nach dem App-Ende IMMER wiederherstellen - egal wie Python endete

@@ -1,7 +1,7 @@
 """Tests fuer den Berichts-Kern.
 
 Kein Netzwerk: die Rohdaten sind Attrappen im Format der Jira-API. Genau so
-reichen spaeter auch jira-timesheet und jira-timesheet-qt ihre Antworten
+reichen spaeter auch ticketprofiler-tui und ticketprofiler ihre Antworten
 herein.
 """
 
@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from jira_timesheet.services.ticket_report import (
+from ticketprofiler_tui.services.ticket_report import (
     adf,
     build_html,
     build_report,
@@ -20,8 +20,8 @@ from jira_timesheet.services.ticket_report import (
     viewmodel,
     write_report,
 )
-from jira_timesheet.services.ticket_report.render import e
-from jira_timesheet.services.ticket_report.viewmodel import business_seconds, off_hours
+from ticketprofiler_tui.services.ticket_report.render import e
+from ticketprofiler_tui.services.ticket_report.viewmodel import business_seconds, off_hours
 
 BASE = "https://example.atlassian.net/browse"
 TZ = dt.timezone(dt.timedelta(hours=2))

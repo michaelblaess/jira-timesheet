@@ -40,18 +40,19 @@ sys.path.insert(0, str(WURZEL / "src"))
 
 from textual.widgets import TabbedContent  # noqa: E402
 
-from jira_timesheet.app import JiraTimesheetApp  # noqa: E402
-from jira_timesheet.i18n import load_locale  # noqa: E402
-from jira_timesheet.models.settings import Settings  # noqa: E402
-from jira_timesheet.models.timesheet import WorklogEntry  # noqa: E402
-from jira_timesheet.services import cache_service  # noqa: E402
-from jira_timesheet.services.manual_entry_service import ManualEntryService  # noqa: E402
+from ticketprofiler_tui.app import TicketProfilerApp  # noqa: E402
+from ticketprofiler_tui.i18n import load_locale  # noqa: E402
+from ticketprofiler_tui.models.settings import Settings  # noqa: E402
+from ticketprofiler_tui.models.timesheet import WorklogEntry  # noqa: E402
+from ticketprofiler_tui.services import cache_service  # noqa: E402
+from ticketprofiler_tui.services.manual_entry_service import ManualEntryService  # noqa: E402
 
 ZIEL = WURZEL / "docs" / "screenshots"
 
 # Bewusst eine AUSWAHL, nicht alle 38 Themes - sonst waeren es weit ueber
 # hundert Bilder, die niemand ansieht und die jeden Release-Diff sprengen.
 THEMES = ("beastie", "bebox", "classic-terminal", "corleone", "gemstone", "metropolis", "miami")
+
 
 @dataclass(frozen=True)
 class Lage:
@@ -126,8 +127,18 @@ BREITE, HOEHE = 200, 53
 # niemand auf die Idee kommt, einen echten herauszulesen.
 STUNDENSATZ = 100.0
 STUNDEN_JE_MONAT = {
-    1: 7.5, 2: 8.0, 3: 6.0, 4: 8.0, 5: 7.5, 6: 6.5,
-    7: 8.5, 8: 3.0, 9: 0.0, 10: 0.0, 11: 0.0, 12: 0.0,
+    1: 7.5,
+    2: 8.0,
+    3: 6.0,
+    4: 8.0,
+    5: 7.5,
+    6: 6.5,
+    7: 8.5,
+    8: 3.0,
+    9: 0.0,
+    10: 0.0,
+    11: 0.0,
+    12: 0.0,
 }
 
 TICKETS = (
@@ -247,12 +258,12 @@ async def aufnehmen(theme: str, ansicht: str, lage: Lage, browser: Path, ablage:
     ManualEntryService.db_path = heim / "manual-entries.db"
     cache_service.CACHE_DIR = heim / "cache"
 
-    import jira_timesheet.app as app_modul
+    import ticketprofiler_tui.app as app_modul
 
     app_modul.JiraClient = ErfundenerClient
-    JiraTimesheetApp._ask_disclaimer = lambda self: None  # noqa: SLF001
+    TicketProfilerApp._ask_disclaimer = lambda self: None  # noqa: SLF001
 
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     app._settings.jira_host = "https://beispiel.atlassian.net"
     app._settings.email = "erika.musterfrau@beispiel.de"
     app._settings.jira_token = "beispiel-token"
@@ -305,7 +316,7 @@ async def aufnehmen(theme: str, ansicht: str, lage: Lage, browser: Path, ablage:
     return png
 
 
-async def _dialog_oeffnen(app: JiraTimesheetApp, pilot: Any, lage: Lage) -> None:
+async def _dialog_oeffnen(app: TicketProfilerApp, pilot: Any, lage: Lage) -> None:
     """Oeffnet den Dialog der Lage und wartet, bis er steht."""
     if lage.dialog == "info":
         app.action_show_about()

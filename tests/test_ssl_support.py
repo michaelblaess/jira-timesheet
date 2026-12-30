@@ -14,8 +14,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from jira_timesheet.services.jira_client import JiraClient, JiraClientError
-from jira_timesheet.services.ssl_support import TlsSettings, build_verify, is_ssl_error
+from ticketprofiler_tui.services.jira_client import JiraClient, JiraClientError
+from ticketprofiler_tui.services.ssl_support import TlsSettings, build_verify, is_ssl_error
 
 QUELLEN = Path(__file__).resolve().parent.parent / "src"
 
@@ -132,7 +132,7 @@ def test_endlose_ursachenkette_haengt_nicht() -> None:
 
 
 def test_client_meldet_eine_fehlende_zertifikatsdatei_verstaendlich(tmp_path: Path) -> None:
-    from jira_timesheet.i18n import load_locale
+    from ticketprofiler_tui.i18n import load_locale
 
     # Ohne geladenes Sprachpaket liefert t() nur den Schluessel zurueck.
     load_locale("de")
@@ -163,7 +163,7 @@ def test_client_uebernimmt_das_abschalten() -> None:
 
 
 def test_tls_fehler_wird_zu_einer_meldung_mit_hinweis() -> None:
-    from jira_timesheet.i18n import load_locale
+    from ticketprofiler_tui.i18n import load_locale
 
     load_locale("de")
     client = JiraClient(host="https://example.atlassian.net", email="a@b.de", token="x")

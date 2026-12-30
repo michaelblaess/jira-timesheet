@@ -12,9 +12,9 @@ from datetime import date
 
 import pytest
 
-from jira_timesheet.app import visible_missing_days
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.services.holiday_service import HolidayService
+from ticketprofiler_tui.app import visible_missing_days
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.services.holiday_service import HolidayService
 
 # Stichtag Mittwoch 16.09.2026, fest verdrahtet - ein Test darf nicht am Kalender haengen.
 TODAY = date(2026, 9, 16)

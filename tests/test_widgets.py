@@ -12,16 +12,16 @@ from textual.pilot import Pilot, _get_mouse_message_arguments
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Input, Select
 
-from jira_timesheet.i18n import REDACTED_MONEY, load_locale
-from jira_timesheet.models.export_column import ExportColumn, default_columns
-from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
-from jira_timesheet.screens.confirm_screen import ConfirmScreen
-from jira_timesheet.screens.manual_entry_screen import ManualEntryResult, ManualEntryScreen
-from jira_timesheet.services.manual_entry_service import ManualEntry
-from jira_timesheet.widgets.resizable_data_table import ResizableDataTable
-from jira_timesheet.widgets.summary_panel import SummaryPanel
-from jira_timesheet.widgets.timesheet_table import _MIN_DESCRIPTION_WIDTH, TimesheetTable
-from jira_timesheet.widgets.year_panel import MonthTile, YearPanel
+from ticketprofiler_tui.i18n import REDACTED_MONEY, load_locale
+from ticketprofiler_tui.models.export_column import ExportColumn, default_columns
+from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from ticketprofiler_tui.screens.confirm_screen import ConfirmScreen
+from ticketprofiler_tui.screens.manual_entry_screen import ManualEntryResult, ManualEntryScreen
+from ticketprofiler_tui.services.manual_entry_service import ManualEntry
+from ticketprofiler_tui.widgets.resizable_data_table import ResizableDataTable
+from ticketprofiler_tui.widgets.summary_panel import SummaryPanel
+from ticketprofiler_tui.widgets.timesheet_table import _MIN_DESCRIPTION_WIDTH, TimesheetTable
+from ticketprofiler_tui.widgets.year_panel import MonthTile, YearPanel
 
 _LONG_SUMMARY = "Sitefinity Security Advisory for Addressing Security Vulnerabilities in Telerik UI " * 2
 

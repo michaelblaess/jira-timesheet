@@ -1,26 +1,26 @@
 # ============================================================
-#  Jira Timesheet - Installer (PowerShell)
+#  TicketProfiler - Installer (PowerShell)
 #
 #  Verwendung:
-#    irm https://raw.githubusercontent.com/michaelblaess/jira-timesheet/main/install.ps1 | iex
+#    irm https://raw.githubusercontent.com/michaelblaess/ticketprofiler-tui/main/install.ps1 | iex
 #
 #  Klont das Repository, erstellt ein venv und installiert alle Dependencies.
 #  Voraussetzung: Python 3.12+ muss installiert sein (siehe requires-python).
 #
-#  Installiert nach: %LOCALAPPDATA%\jira-timesheet\
-#  Erstellt Wrapper:  %LOCALAPPDATA%\jira-timesheet\bin\jira-timesheet.cmd
+#  Installiert nach: %LOCALAPPDATA%\ticketprofiler-tui\
+#  Erstellt Wrapper:  %LOCALAPPDATA%\ticketprofiler-tui\bin\ticketprofiler-tui.cmd
 # ============================================================
 
 $ErrorActionPreference = "Stop"
 
-$Repo = "michaelblaess/jira-timesheet"
-$InstallDir = Join-Path $env:LOCALAPPDATA "jira-timesheet"
+$Repo = "michaelblaess/ticketprofiler-tui"
+$InstallDir = Join-Path $env:LOCALAPPDATA "ticketprofiler-tui"
 $BinDir = Join-Path $InstallDir "bin"
-$Wrapper = Join-Path $BinDir "jira-timesheet.cmd"
+$Wrapper = Join-Path $BinDir "ticketprofiler-tui.cmd"
 
 Write-Host ""
 Write-Host "  +================================================+" -ForegroundColor Cyan
-Write-Host "  |   Jira Timesheet - Installer                    |" -ForegroundColor Cyan
+Write-Host "  |   TicketProfiler - Installer                    |" -ForegroundColor Cyan
 Write-Host "  +================================================+" -ForegroundColor Cyan
 Write-Host ""
 
@@ -64,7 +64,7 @@ try {
 Write-Host ""
 
 # --- Download ---
-$TmpDir = Join-Path $env:TEMP "jira-timesheet-install"
+$TmpDir = Join-Path $env:TEMP "ticketprofiler-tui-install"
 if (Test-Path $TmpDir) { Remove-Item -Recurse -Force $TmpDir }
 New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
 $TmpFile = Join-Path $TmpDir "source.zip"
@@ -87,7 +87,7 @@ if (Test-Path $InstallDir) {
     $VenvBackup = $null
     $VenvPath = Join-Path $InstallDir ".venv"
     if (Test-Path $VenvPath) {
-        $VenvBackup = Join-Path $env:TEMP "jira-timesheet-venv-bak"
+        $VenvBackup = Join-Path $env:TEMP "ticketprofiler-tui-venv-bak"
         if (Test-Path $VenvBackup) { Remove-Item -Recurse -Force $VenvBackup }
         Move-Item $VenvPath $VenvBackup
     }
@@ -137,8 +137,8 @@ New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
 
 $WrapperContent = @"
 @echo off
-REM Jira Timesheet - Wrapper (automatisch generiert)
-"$(Join-Path $InstallDir '.venv\Scripts\python.exe')" -m jira_timesheet %*
+REM TicketProfiler - Wrapper (automatisch generiert)
+"$(Join-Path $InstallDir '.venv\Scripts\python.exe')" -m ticketprofiler_tui %*
 "@
 Set-Content -Path $Wrapper -Value $WrapperContent -Encoding ASCII
 Write-Host "  [OK] Wrapper erstellt" -ForegroundColor Green
@@ -160,7 +160,7 @@ Write-Host "  |   Installation abgeschlossen! ($Version)" -ForegroundColor Green
 Write-Host "  +================================================+" -ForegroundColor Green
 Write-Host ""
 Write-Host "  Starten mit:"
-Write-Host "    jira-timesheet" -ForegroundColor Cyan
+Write-Host "    ticketprofiler-tui" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Beim ersten Start [S] druecken fuer Settings."
 Write-Host ""

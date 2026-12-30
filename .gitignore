@@ -33,7 +33,7 @@ Thumbs.db
 htmlcov/
 .coverage
 
-# Crash-Log (liegt normalerweise in ~/.jira-timesheet/, nie ins Repo)
+# Crash-Log (liegt normalerweise in ~/.ticketprofiler-tui/, nie ins Repo)
 last-crash.txt
 
 # Planungs-/Design-Notizen bleiben lokal, nicht im Repo

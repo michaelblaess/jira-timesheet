@@ -8,12 +8,12 @@ import pytest
 from textual.app import App, ComposeResult
 from textual.widgets import DataTable
 
-from jira_timesheet.i18n import load_locale, t
-from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
-from jira_timesheet.widgets.calendar_view import FORECAST_ARROW
-from jira_timesheet.widgets.summary_panel import forecast_items
-from jira_timesheet.widgets.timesheet_table import TimesheetTable
-from jira_timesheet.widgets.year_panel import MonthTile, YearPanel
+from ticketprofiler_tui.i18n import load_locale, t
+from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from ticketprofiler_tui.widgets.calendar_view import FORECAST_ARROW
+from ticketprofiler_tui.widgets.summary_panel import forecast_items
+from ticketprofiler_tui.widgets.timesheet_table import TimesheetTable
+from ticketprofiler_tui.widgets.year_panel import MonthTile, YearPanel
 
 HEUTE = date(2026, 12, 7)
 

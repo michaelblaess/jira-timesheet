@@ -3,11 +3,11 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jira-timesheet"
+name = "ticketprofiler-tui"
 version = "1.29.2"
-description = "TUI tool for generating timesheets from Jira worklogs"
+description = "Ticket insights and timesheets for Jira, in your terminal"
 requires-python = ">=3.12"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
 authors = [
     {name = "Michael Blaess"},
 ]
@@ -51,13 +51,13 @@ dev = [
 ]
 
 [project.scripts]
-jira-timesheet = "jira_timesheet.__main__:main"
+ticketprofiler-tui = "ticketprofiler_tui.__main__:main"
 
 [tool.poe.tasks]
-run = { cmd = "python -m jira_timesheet", help = "Startet jira-timesheet" }
+run = { cmd = "python -m ticketprofiler_tui", help = "Startet ticketprofiler-tui" }
 test = { cmd = "pytest", help = "Tests sequentiell (schnell bei Unit-Tests)" }
 test-parallel = { cmd = "pytest -n auto", help = "Tests parallel (fuer langsame Test-Suiten)" }
-cov = { cmd = "pytest --cov=jira_timesheet --cov-report=term-missing", help = "Tests + Coverage" }
+cov = { cmd = "pytest --cov=ticketprofiler_tui --cov-report=term-missing", help = "Tests + Coverage" }
 typecheck = { cmd = "mypy src", help = "mypy strict ueber src/" }
 lint = { cmd = "ruff check .", help = "Ruff Linting" }
 fmt = { cmd = "ruff format .", help = "Ruff Formatting" }
@@ -65,7 +65,7 @@ fix = { cmd = "ruff check --fix .", help = "Ruff Auto-Fix" }
 layers = { cmd = "lint-imports", help = "Prueft die Schichtgrenzen (import-linter)" }
 
 [tool.importlinter]
-root_package = "jira_timesheet"
+root_package = "ticketprofiler_tui"
 # Fuer die Regel "der Kern zieht kein Textual" muss der Linter auch Pakete
 # ausserhalb des Projekts sehen.
 include_external_packages = true
@@ -74,24 +74,24 @@ include_external_packages = true
 name = "Schichten von oben nach unten"
 type = "layers"
 layers = [
-    "jira_timesheet.app",
-    "jira_timesheet.screens",
-    "jira_timesheet.widgets",
-    "jira_timesheet.services",
-    "jira_timesheet.models",
+    "ticketprofiler_tui.app",
+    "ticketprofiler_tui.screens",
+    "ticketprofiler_tui.widgets",
+    "ticketprofiler_tui.services",
+    "ticketprofiler_tui.models",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Der Kern kennt keine Oberflaeche"
 type = "forbidden"
 source_modules = [
-    "jira_timesheet.services",
-    "jira_timesheet.models",
+    "ticketprofiler_tui.services",
+    "ticketprofiler_tui.models",
 ]
 forbidden_modules = [
-    "jira_timesheet.app",
-    "jira_timesheet.screens",
-    "jira_timesheet.widgets",
+    "ticketprofiler_tui.app",
+    "ticketprofiler_tui.screens",
+    "ticketprofiler_tui.widgets",
     "textual",
     "textual_widgets",
 ]
@@ -100,7 +100,7 @@ forbidden_modules = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-jira_timesheet = ["locale/*.json"]
+ticketprofiler_tui = ["locale/*.json"]
 
 [tool.mypy]
 # Muss zu requires-python passen. Stand hier laenger auf "3.10", waehrend das

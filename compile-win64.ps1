@@ -1,22 +1,22 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Compiles jira-timesheet into a standalone Windows binary with Nuitka.
+    Compiles ticketprofiler-tui into a standalone Windows binary with Nuitka.
 
 .DESCRIPTION
     Produces a self-contained --standalone build (no Python install needed on
-    the target machine). Output: dist\jira-timesheet\jira-timesheet.exe plus its
-    DLLs, and a zipped dist\jira-timesheet-vX.Y.Z-win64.zip ready to hand out.
+    the target machine). Output: dist\ticketprofiler-tui\ticketprofiler-tui.exe plus its
+    DLLs, and a zipped dist\ticketprofiler-tui-vX.Y.Z-win64.zip ready to hand out.
 #>
 
 $ErrorActionPreference = "Stop"
 
 # Pfade - alles relativ zum Skriptverzeichnis, damit der Aufruf ortsunabhaengig ist
 $root    = $PSScriptRoot
-$entry   = Join-Path $root "src\jira_timesheet\__main__.py"
-$initPy  = Join-Path $root "src\jira_timesheet\__init__.py"
+$entry   = Join-Path $root "src\ticketprofiler_tui\__main__.py"
+$initPy  = Join-Path $root "src\ticketprofiler_tui\__init__.py"
 $outDir  = Join-Path $root "dist"
-$distDir = Join-Path $outDir "jira-timesheet"
+$distDir = Join-Path $outDir "ticketprofiler-tui"
 
 # venv-Python bevorzugen, sonst System-Python
 $venvPython = Join-Path $root ".venv\Scripts\python.exe"
@@ -37,7 +37,7 @@ if (Get-Command uv -ErrorAction SilentlyContinue) {
 $version = ([regex]'__version__\s*=\s*"([^"]+)"').Match((Get-Content -Raw $initPy)).Groups[1].Value
 if (-not $version) { throw "Konnte __version__ nicht aus $initPy lesen" }
 
-Write-Host "Compiling jira-timesheet v$version with Nuitka..." -ForegroundColor Cyan
+Write-Host "Compiling ticketprofiler-tui v$version with Nuitka..." -ForegroundColor Cyan
 
 # Alten Build verwerfen - das Ergebnis soll reproduzierbar sein
 if (Test-Path $distDir) { Remove-Item -Recurse -Force $distDir }
@@ -46,7 +46,7 @@ $started = Get-Date
 
 # --standalone        : self-contained, kein Python auf dem Zielrechner noetig
 # --remove-output     : C-/Objekt-Zwischendateien nach dem Build aufraeumen
-# --include-package-data=jira_timesheet : Datendateien (z.B. *.tcss) mitnehmen
+# --include-package-data=ticketprofiler_tui : Datendateien (z.B. *.tcss) mitnehmen
 # --include-package=holidays : holidays laedt seine Laender-Module (z.B.
 #   holidays.countries.germany) dynamisch -> Nuitka sieht den Import nicht und
 #   bundlet holidays.countries sonst NICHT (Laufzeitfehler "No module named
@@ -65,13 +65,13 @@ if ($LASTEXITCODE -ne 0) {
     --standalone `
     --assume-yes-for-downloads `
     --remove-output `
-    --include-package=jira_timesheet `
-    --include-package-data=jira_timesheet `
+    --include-package=ticketprofiler_tui `
+    --include-package-data=ticketprofiler_tui `
     --include-package=holidays `
     --output-dir=$outDir `
-    --output-filename=jira-timesheet.exe `
+    --output-filename=ticketprofiler-tui.exe `
     --company-name="Michael Blaess" `
-    --product-name="jira-timesheet" `
+    --product-name="ticketprofiler-tui" `
     --file-version=$version `
     --product-version=$version `
     $entry
@@ -80,11 +80,11 @@ if ($LASTEXITCODE -ne 0) { throw "Nuitka-Build fehlgeschlagen (Exit $LASTEXITCOD
 
 # Nuitka benennt den dist-Ordner nach dem Hauptmodul (__main__.dist) - umbenennen
 $nuitkaDist = Join-Path $outDir "__main__.dist"
-if (Test-Path $nuitkaDist) { Rename-Item -Path $nuitkaDist -NewName "jira-timesheet" }
+if (Test-Path $nuitkaDist) { Rename-Item -Path $nuitkaDist -NewName "ticketprofiler-tui" }
 
 # Selbsttest gegen die FERTIGE Binary: ein gruener Compile beweist nicht, dass
 # das Programm startet.
-$exe = Join-Path $distDir "jira-timesheet.exe"
+$exe = Join-Path $distDir "ticketprofiler-tui.exe"
 Write-Host "Selbsttest..." -ForegroundColor Cyan
 $ErrorActionPreference = "Continue"
 $ausgabe = (& $exe --version 2>&1 | Out-String).Trim()
@@ -99,8 +99,8 @@ $elapsed = [int]((Get-Date) - $started).TotalSeconds
 $sizeMB  = [math]::Round(((Get-ChildItem -Recurse $distDir | Measure-Object Length -Sum).Sum) / 1MB, 1)
 
 # Verteilbares ZIP erzeugen - der Top-Level-Ordner bleibt im Archiv erhalten,
-# der Empfaenger entpackt also direkt einen sauberen jira-timesheet-Ordner
-$zip = Join-Path $outDir "jira-timesheet-v$version-win64.zip"
+# der Empfaenger entpackt also direkt einen sauberen ticketprofiler-tui-Ordner
+$zip = Join-Path $outDir "ticketprofiler-tui-v$version-win64.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path $distDir -DestinationPath $zip
 $zipMB = [math]::Round((Get-Item $zip).Length / 1MB, 1)

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from jira_timesheet.models.booking_category import (
+from ticketprofiler_tui.models.booking_category import (
     EMERGENCY_KEY,
     STANDBY_KEY,
     BookingCategory,
@@ -16,9 +16,9 @@ from jira_timesheet.models.booking_category import (
     parse_categories,
     parse_ticket_categories,
 )
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
-from jira_timesheet.services.booking import BookingResolver
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
+from ticketprofiler_tui.services.booking import BookingResolver
 
 RATE = 95.0
 WORK_TICKET = "ABC-100"
@@ -153,24 +153,24 @@ class TestSettingsRoundtrip:
 class TestPercent:
     @pytest.mark.parametrize(("text", "factor"), [("25", 0.25), ("25 %", 0.25), ("12,5", 0.125), ("200", 2.0)])
     def test_prozent_wird_zum_faktor(self, text: str, factor: float) -> None:
-        from jira_timesheet.screens.settings_screen import parse_percent
+        from ticketprofiler_tui.screens.settings_screen import parse_percent
 
         assert parse_percent(text) == factor
 
     @pytest.mark.parametrize("text", ["", "abc", "0", "-5"])
     def test_ungueltige_prozent(self, text: str) -> None:
-        from jira_timesheet.screens.settings_screen import parse_percent
+        from ticketprofiler_tui.screens.settings_screen import parse_percent
 
         assert parse_percent(text) is None
 
     def test_faktor_als_prozent(self) -> None:
-        from jira_timesheet.models.booking_category import format_percent
+        from ticketprofiler_tui.models.booking_category import format_percent
 
         assert format_percent(0.25) == "25"
         assert format_percent(0.125) == "12,5"
 
     def test_tickets_werden_zerlegt(self) -> None:
-        from jira_timesheet.screens.settings_screen import split_tickets
+        from ticketprofiler_tui.screens.settings_screen import split_tickets
 
         assert split_tickets("abc-1, ABC-2 abc-1,,") == ["ABC-1", "ABC-2"]
 
@@ -181,12 +181,12 @@ class TestSettingsDialog:
     async def test_zuordnung_und_neue_art_kommen_an(self) -> None:
         from textual.widgets import Input, TabbedContent
 
-        from jira_timesheet.app import JiraTimesheetApp
-        from jira_timesheet.i18n import load_locale
-        from jira_timesheet.screens.settings_screen import SettingsScreen
+        from ticketprofiler_tui.app import TicketProfilerApp
+        from ticketprofiler_tui.i18n import load_locale
+        from ticketprofiler_tui.screens.settings_screen import SettingsScreen
 
         load_locale("de")
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test(size=(140, 45)) as pilot:
             await pilot.pause()
             app.action_show_settings()
@@ -229,11 +229,11 @@ class TestSettingsDialog:
     async def test_block_ohne_namen_wird_entfernt(self) -> None:
         from textual.widgets import Input
 
-        from jira_timesheet.app import JiraTimesheetApp
-        from jira_timesheet.i18n import load_locale
+        from ticketprofiler_tui.app import TicketProfilerApp
+        from ticketprofiler_tui.i18n import load_locale
 
         load_locale("de")
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test(size=(140, 45)) as pilot:
             await pilot.pause()
             app.action_show_settings()
@@ -269,7 +269,7 @@ class TestAnzeige:
 
     @pytest.fixture(autouse=True)
     def _deutsch(self) -> None:
-        from jira_timesheet.i18n import load_locale
+        from ticketprofiler_tui.i18n import load_locale
 
         load_locale("de")
 
@@ -289,8 +289,8 @@ class TestAnzeige:
         """
         from textual.app import App, ComposeResult
 
-        from jira_timesheet.i18n import format_eur
-        from jira_timesheet.widgets.summary_panel import SummaryPanel
+        from ticketprofiler_tui.i18n import format_eur
+        from ticketprofiler_tui.widgets.summary_panel import SummaryPanel
 
         class _Host(App[None]):
             def compose(self) -> ComposeResult:
@@ -313,7 +313,7 @@ class TestAnzeige:
         assert format_eur(570.0) in items["Notfalleinsatz"]
 
     def test_kalenderkachel_zeigt_verfuegbarkeit_statt_null(self) -> None:
-        from jira_timesheet.widgets.calendar_view import DayTile
+        from ticketprofiler_tui.widgets.calendar_view import DayTile
 
         sheet = _december()
         day = next(d for d in sheet.days if d.date == date(2026, 12, 28))
@@ -324,7 +324,7 @@ class TestAnzeige:
         assert "0,00h" not in plain
 
     def test_tabelle_kennzeichnet_den_eintrag(self) -> None:
-        from jira_timesheet.widgets.timesheet_table import TimesheetTable
+        from ticketprofiler_tui.widgets.timesheet_table import TimesheetTable
 
         entry = _december().days[-1].entries[0]
         standby = default_categories()[0]
@@ -332,7 +332,7 @@ class TestAnzeige:
         assert text.startswith("Rufbereitschaft (25 %, 8,00h)")
 
     def test_screenshot_modus_behaelt_die_buchungsart(self) -> None:
-        from jira_timesheet.services.anonymizer import anonymize_timesheet
+        from ticketprofiler_tui.services.anonymizer import anonymize_timesheet
 
         anon = anonymize_timesheet(_december())
         assert anon.work_hours == 100.0
@@ -343,7 +343,7 @@ class TestManuelleEintraege:
     """Rufbereitschaft ohne Ticket: die Art steht am manuellen Eintrag selbst."""
 
     def test_art_ueberlebt_speichern_und_laden(self, tmp_path: Path) -> None:
-        from jira_timesheet.services.manual_entry_service import ManualEntry, ManualEntryService
+        from ticketprofiler_tui.services.manual_entry_service import ManualEntry, ManualEntryService
 
         with ManualEntryService(db_path=tmp_path / "manual.db") as service:
             entry_id = service.add(
@@ -360,7 +360,7 @@ class TestManuelleEintraege:
         """Eine Datenbank aus der Zeit vor den Buchungsarten muss weiter lesbar sein."""
         import sqlite3
 
-        from jira_timesheet.services.manual_entry_service import ManualEntryService
+        from ticketprofiler_tui.services.manual_entry_service import ManualEntryService
 
         db = tmp_path / "alt.db"
         with sqlite3.connect(db) as conn:
@@ -385,8 +385,8 @@ class TestManuelleEintraege:
         from textual.app import App
         from textual.widgets import Input, Select
 
-        from jira_timesheet.i18n import load_locale
-        from jira_timesheet.screens.manual_entry_screen import ManualEntryResult, ManualEntryScreen
+        from ticketprofiler_tui.i18n import load_locale
+        from ticketprofiler_tui.screens.manual_entry_screen import ManualEntryResult, ManualEntryScreen
 
         load_locale("de")
         results: list[ManualEntryResult | None] = []
@@ -421,7 +421,7 @@ class TestJahr:
         assert split.totals[0].actual == 32.0
 
     def test_jahressummen_werden_zusammengefasst(self) -> None:
-        from jira_timesheet.services.booking import merge_totals
+        from ticketprofiler_tui.services.booking import merge_totals
 
         dezember = _resolver().split_entries([_entry(date(2026, 12, 28), STANDBY_TICKET, 2.0)], RATE).totals
         januar = _resolver().split_entries([_entry(date(2027, 1, 2), STANDBY_TICKET, 2.0)], RATE).totals
@@ -432,8 +432,8 @@ class TestJahr:
     async def test_jahresansicht_rechnet_den_topf_getrennt(self) -> None:
         from textual.app import App, ComposeResult
 
-        from jira_timesheet.i18n import format_eur, load_locale
-        from jira_timesheet.widgets.year_panel import MonthTile, YearPanel
+        from ticketprofiler_tui.i18n import format_eur, load_locale
+        from ticketprofiler_tui.widgets.year_panel import MonthTile, YearPanel
 
         load_locale("de")
         booking = (
@@ -464,7 +464,7 @@ class TestJahr:
 
 class TestPlanung:
     def test_rufbereitschaft_wird_auch_am_wochenende_geplant(self) -> None:
-        from jira_timesheet.services.forecast import BookingPlan, build_booking_forecast
+        from ticketprofiler_tui.services.forecast import BookingPlan, build_booking_forecast
 
         plan = BookingPlan(STANDBY_KEY, date(2026, 12, 27), date(2026, 12, 30), 8.0)
         forecast = build_booking_forecast(plan, today=date(2026, 12, 16))
@@ -482,9 +482,9 @@ class TestPlanung:
         from textual.app import App
         from textual.widgets import Input, Select
 
-        from jira_timesheet.i18n import load_locale
-        from jira_timesheet.screens.forecast_screen import ForecastScreen
-        from jira_timesheet.services.forecast import ForecastPlan
+        from ticketprofiler_tui.i18n import load_locale
+        from ticketprofiler_tui.screens.forecast_screen import ForecastScreen
+        from ticketprofiler_tui.services.forecast import ForecastPlan
 
         load_locale("de")
         results: list[ForecastPlan | None] = []
@@ -523,8 +523,8 @@ class TestPlanung:
         )
 
     def test_kachel_zeigt_geplante_bereitschaft_am_sonntag(self) -> None:
-        from jira_timesheet.i18n import load_locale
-        from jira_timesheet.widgets.calendar_view import DayTile
+        from ticketprofiler_tui.i18n import load_locale
+        from ticketprofiler_tui.widgets.calendar_view import DayTile
 
         load_locale("de")
         tile = DayTile(date(2026, 12, 27), booking_plan=(default_categories()[0], 8.0))
@@ -533,7 +533,7 @@ class TestPlanung:
 
 class TestExport:
     def test_spalte_art_nur_mit_buchungsart(self) -> None:
-        from jira_timesheet.services.markdown_exporter import MarkdownExporter
+        from ticketprofiler_tui.services.markdown_exporter import MarkdownExporter
 
         labels = {c.key: c.label for c in default_categories()}
         mit = MarkdownExporter(category_labels=labels).render(_december())
@@ -554,7 +554,7 @@ class TestExport:
         assert "| Rufbereitschaft |" in mit
 
     def test_json_traegt_schluessel_und_namen(self) -> None:
-        from jira_timesheet.services.json_exporter import JsonExporter
+        from ticketprofiler_tui.services.json_exporter import JsonExporter
 
         exporter = JsonExporter(category_labels={c.key: c.label for c in default_categories()})
         daten = exporter._entry(_december().days[-1].entries[0])
@@ -563,9 +563,9 @@ class TestExport:
     async def test_liste_zeigt_spalte_art_nur_bei_bedarf(self) -> None:
         from textual.app import App, ComposeResult
 
-        from jira_timesheet.i18n import load_locale
-        from jira_timesheet.models.export_column import CATEGORY_KEY
-        from jira_timesheet.widgets.timesheet_table import TimesheetTable
+        from ticketprofiler_tui.i18n import load_locale
+        from ticketprofiler_tui.models.export_column import CATEGORY_KEY
+        from ticketprofiler_tui.widgets.timesheet_table import TimesheetTable
 
         load_locale("de")
 
@@ -594,11 +594,11 @@ class TestEchteApp:
     """Die Verdrahtung in der App: Zuordnung, Zusatzplanung, Leiste - ohne Jira."""
 
     async def test_monat_mit_rufbereitschaft_und_zusatzplanung(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
-        from jira_timesheet.i18n import format_eur, load_locale
-        from jira_timesheet.services.forecast import BookingPlan, ForecastPlan
-        from jira_timesheet.widgets.calendar_view import CalendarView
-        from jira_timesheet.widgets.summary_panel import SummaryPanel
+        from ticketprofiler_tui.app import TicketProfilerApp
+        from ticketprofiler_tui.i18n import format_eur, load_locale
+        from ticketprofiler_tui.services.forecast import BookingPlan, ForecastPlan
+        from ticketprofiler_tui.widgets.calendar_view import CalendarView
+        from ticketprofiler_tui.widgets.summary_panel import SummaryPanel
 
         load_locale("de")
         settings = Settings()
@@ -606,7 +606,7 @@ class TestEchteApp:
         settings.ticket_categories = {STANDBY_TICKET: STANDBY_KEY}
         settings.save()
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test(size=(220, 50)) as pilot:
             await pilot.pause()
             # Gestellter Monat statt Jira-Abruf: Arbeit bis zum 26., Bereitschaft
@@ -621,7 +621,7 @@ class TestEchteApp:
             summary = app.query_one(SummaryPanel)
             summary.update_timesheet(sheet, hourly_rate=RATE, categories=app._settings.booking_categories)
 
-            monkeypatch.setattr("jira_timesheet.app.date", _FixedDate)
+            monkeypatch.setattr("ticketprofiler_tui.app.date", _FixedDate)
             app._on_forecast_chosen(
                 ForecastPlan(
                     date(2026, 12, 16),

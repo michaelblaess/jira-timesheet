@@ -7,12 +7,12 @@ import unittest
 
 import pytest
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import t
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.services.team import Roster, TeamMember, add_person, from_storage, member_of, to_storage
-from jira_timesheet.services.ticket_board import AccountIdError, Ticket
-from jira_timesheet.widgets.new_tickets_panel import NewTicketsPanel
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import t
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.services.team import Roster, TeamMember, add_person, from_storage, member_of, to_storage
+from ticketprofiler_tui.services.ticket_board import AccountIdError, Ticket
+from ticketprofiler_tui.widgets.new_tickets_panel import NewTicketsPanel
 
 ID_A = "712020:aaaaaaaa-0000-0000-0000-00000000000a"
 ID_B = "712020:bbbbbbbb-0000-0000-0000-00000000000b"
@@ -65,7 +65,7 @@ def _merkliste(*members: TeamMember) -> None:
 class AnwendungTest(unittest.IsolatedAsyncioTestCase):
     async def test_menue_bietet_nur_fehlende_personen_an(self) -> None:
         _merkliste(ANNA)
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
             labels = [e.label for e in app._person_menu_items(_ticket())]
@@ -74,7 +74,7 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_screenshot_modus_bietet_niemanden_an(self) -> None:
         _merkliste()
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
             app._anonymized = True
@@ -83,7 +83,7 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_menueaktion_nimmt_auf_und_zieht_alles_nach(self) -> None:
         _merkliste(ANNA)
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
             items = app._person_menu_items(_ticket())

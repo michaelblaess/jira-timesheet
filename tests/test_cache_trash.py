@@ -11,9 +11,9 @@ from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.services import cache_service
-from jira_timesheet.services.cache_service import TRASH_KEEP, move_cache_to_trash, trash_dir
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.services import cache_service
+from ticketprofiler_tui.services.cache_service import TRASH_KEEP, move_cache_to_trash, trash_dir
 
 
 def _cache_mit(*namen: str) -> None:
@@ -67,14 +67,14 @@ class TestRueckfrage:
     def test_abbrechen_laesst_den_cache_stehen(self) -> None:
         _cache_mit("2026-01_a.json")
         fake, log = self._app()
-        JiraTimesheetApp._on_reset_cache_confirmed(fake, False)
+        TicketProfilerApp._on_reset_cache_confirmed(fake, False)
         assert (cache_service.CACHE_DIR / "2026-01_a.json").is_file()
         assert log == []
 
     def test_zustimmen_verschiebt_in_den_papierkorb(self) -> None:
         _cache_mit("2026-01_a.json")
         fake, log = self._app()
-        JiraTimesheetApp._on_reset_cache_confirmed(fake, True)
+        TicketProfilerApp._on_reset_cache_confirmed(fake, True)
         assert not cache_service.CACHE_DIR.exists()
         assert len(list(trash_dir().iterdir())) == 1
         assert log[0] == "invalidate"
@@ -82,4 +82,4 @@ class TestRueckfrage:
 
 def test_der_cache_liegt_im_testordner() -> None:
     """Die Isolierung aus conftest.py - sonst landet der echte Cache im Papierkorb."""
-    assert ".jira-timesheet" not in str(cache_service.CACHE_DIR)
+    assert ".ticketprofiler-tui" not in str(cache_service.CACHE_DIR)

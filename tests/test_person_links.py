@@ -13,13 +13,13 @@ from typing import Any
 from textual.app import App, ComposeResult
 from textual.widgets import Button, Select, TabbedContent
 
-from jira_timesheet.i18n import load_locale, t
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.services.anonymizer import anonymize_board
-from jira_timesheet.services.team import TeamMember
-from jira_timesheet.services.ticket_board import Board, Group, Role, Ticket
-from jira_timesheet.services.ticket_board_loader import MODE_TEAM
-from jira_timesheet.widgets.ticket_board_table import TicketBoardTable
+from ticketprofiler_tui.i18n import load_locale, t
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.services.anonymizer import anonymize_board
+from ticketprofiler_tui.services.team import TeamMember
+from ticketprofiler_tui.services.ticket_board import Board, Group, Role, Ticket
+from ticketprofiler_tui.services.ticket_board_loader import MODE_TEAM
+from ticketprofiler_tui.widgets.ticket_board_table import TicketBoardTable
 
 load_locale("de")
 
@@ -44,9 +44,7 @@ def _ticket(**felder: Any) -> Ticket:
 def _merkliste(*eintraege: tuple[str, str]) -> None:
     """Schreibt eine Merkliste in die (isolierte) Einstellungsdatei."""
     Settings.SETTINGS_FILE.write_text(
-        json.dumps(
-            {"team_members": [{"display_name": name, "account_ids": [kennung]} for name, kennung in eintraege]}
-        ),
+        json.dumps({"team_members": [{"display_name": name, "account_ids": [kennung]} for name, kennung in eintraege]}),
         encoding="utf-8",
     )
 
@@ -173,9 +171,9 @@ class TestKontextmenue:
     """Welche Eintraege das Menue einer Ticketzeile anbietet."""
 
     async def test_bearbeiter_und_autor(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             eintraege = app._person_menu_items(_ticket())
@@ -189,9 +187,9 @@ class TestKontextmenue:
         assert all(e.enabled for e in eintraege)
 
     async def test_dieselbe_person_nur_einmal(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             eintraege = app._person_menu_items(_ticket(reporter="Muster, Anna", reporter_id=ID_ANNA))
@@ -201,18 +199,18 @@ class TestKontextmenue:
         ]
 
     async def test_ohne_kennung_bleibt_ein_gesperrter_eintrag(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             eintraege = app._person_menu_items(_ticket(assignee_id="", reporter_id="kein gueltiges Format!"))
         assert [(e.label, e.enabled) for e in eintraege] == [(t("menu.person_tickets_none"), False)]
 
     async def test_im_screenshot_modus_gesperrt(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app._anonymized = True
@@ -229,10 +227,10 @@ class TestWegNachMeinTeam:
     """Die Anwendung: Menueaktion, Reiterwechsel, Gast und Aufnahme."""
 
     async def test_person_von_der_merkliste_wird_gewaehlt(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
         _merkliste(("Anna", ID_ANNA), ("Reiner Beispiel", ID_GERDA.replace("2", "3")))
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             # Jira nennt sie anders als die Merkliste - erkannt wird sie an der Kennung.
@@ -246,10 +244,10 @@ class TestWegNachMeinTeam:
             assert member is not None and member.account_ids == (ID_ANNA,)
 
     async def test_unbekannte_person_erscheint_als_gast(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
         _merkliste(("Anna", ID_ANNA))
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app.show_person_tickets(ID_GERDA, "Gast, Gerda")
@@ -259,9 +257,9 @@ class TestWegNachMeinTeam:
             assert app._current_member() == TeamMember(display_name="Gast, Gerda", account_ids=(ID_GERDA,))
 
     async def test_ungueltige_kennung_aendert_nichts(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app.show_person_tickets("kein gueltiges Format!", "Irgendwer")
@@ -270,9 +268,9 @@ class TestWegNachMeinTeam:
             assert app._team_guest is None
 
     async def test_menueaktion_fuehrt_zur_person(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             ticket = _ticket()
@@ -284,10 +282,10 @@ class TestWegNachMeinTeam:
             assert app._current_member() == TeamMember(display_name="Gast, Gerda", account_ids=(ID_GERDA,))
 
     async def test_gast_aufnehmen_speichert_die_merkliste(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
         _merkliste(("Anna", ID_ANNA))
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app.show_person_tickets(ID_GERDA, "Gast, Gerda")
@@ -306,10 +304,10 @@ class TestWegNachMeinTeam:
         }
 
     async def test_gleicher_name_bekommt_eine_nummer(self) -> None:
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
         _merkliste(("Gast, Gerda", ID_ANNA))
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app.show_person_tickets(ID_GERDA, "Gast, Gerda")
@@ -321,10 +319,10 @@ class TestWegNachMeinTeam:
     async def test_gast_in_den_einstellungen_aufgenommen(self) -> None:
         # Wer die Person im Einstellungsdialog selbst eintraegt, sieht danach
         # denselben Menschen unter dem Namen der Merkliste - nicht jemand anderen.
-        from jira_timesheet.app import JiraTimesheetApp
+        from ticketprofiler_tui.app import TicketProfilerApp
 
         _merkliste(("Anna", ID_ANNA))
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await _settle(pilot)
             app.show_person_tickets(ID_GERDA, "Gast, Gerda")

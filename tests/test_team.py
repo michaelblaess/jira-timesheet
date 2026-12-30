@@ -15,11 +15,11 @@ import pytest
 from textual.app import App
 from textual.widgets import Button, DataTable, Input, Select, Static, TabbedContent
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.screens.settings_screen import SettingsScreen
-from jira_timesheet.services.team import (
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.screens.settings_screen import SettingsScreen
+from ticketprofiler_tui.services.team import (
     Roster,
     TeamMember,
     from_storage,
@@ -30,7 +30,7 @@ from jira_timesheet.services.team import (
     to_storage,
     with_last_touch,
 )
-from jira_timesheet.services.ticket_board import (
+from ticketprofiler_tui.services.ticket_board import (
     AccountIdError,
     BoardConfig,
     Marker,
@@ -43,13 +43,13 @@ from jira_timesheet.services.ticket_board import (
     history_jql,
     last_touch_jql,
 )
-from jira_timesheet.services.ticket_board_loader import (
+from ticketprofiler_tui.services.ticket_board_loader import (
     MODE_ASSIGNED,
     MODE_TEAM,
     jqls_for,
 )
-from jira_timesheet.widgets.team_roster_panel import TeamRosterPanel
-from jira_timesheet.widgets.ticket_board_table import TicketBoardTable
+from ticketprofiler_tui.widgets.team_roster_panel import TeamRosterPanel
+from ticketprofiler_tui.widgets.ticket_board_table import TicketBoardTable
 
 
 @pytest.fixture(autouse=True)
@@ -155,10 +155,7 @@ class KontoauswahlTest(unittest.TestCase):
             ID_B: "2026-08-05T09:00:00.000+0200",
             ID_C: "2026-07-30T09:00:00.000+0200",
         }
-        return [
-            with_last_touch(k, [{"fields": {"updated": stempel[k.account_id]}}])
-            for k in treffer
-        ]
+        return [with_last_touch(k, [{"fields": {"updated": stempel[k.account_id]}}]) for k in treffer]
 
     def test_juengstes_konto_gewinnt_nicht_das_groesste(self) -> None:
         # Der Kern des gemessenen Falls: das aktuelle Konto trug zwei Tickets,
@@ -170,9 +167,7 @@ class KontoauswahlTest(unittest.TestCase):
 
     def test_konto_ohne_jedes_ticket_landet_hinten(self) -> None:
         treffer = parse_search([_user(ID_A, "Ohne Ticket"), _user(ID_B, "Mit Ticket")])
-        mit = with_last_touch(
-            treffer[1], [{"fields": {"updated": "2026-08-05T09:00:00.000+0200"}}]
-        )
+        mit = with_last_touch(treffer[1], [{"fields": {"updated": "2026-08-05T09:00:00.000+0200"}}])
         ohne = with_last_touch(treffer[0], [])
         self.assertIsNone(ohne.last_touch)
         self.assertEqual(ID_B, sort_candidates([ohne, mit])[0].account_id)
@@ -253,9 +248,7 @@ class MerklisteTest(unittest.TestCase):
         )
         zurueck = from_storage(to_storage(roster))
         # Alphabetisch beim Laden, nicht in Eingabereihenfolge.
-        self.assertEqual(
-            ["Anna Muster", "Reiner Beispiel"], [m.display_name for m in zurueck.members]
-        )
+        self.assertEqual(["Anna Muster", "Reiner Beispiel"], [m.display_name for m in zurueck.members])
         self.assertEqual((ID_A, ID_B), zurueck.find("Reiner Beispiel").account_ids)  # type: ignore[union-attr]
 
     def test_verdorbener_bestand_verhindert_den_start_nicht(self) -> None:
@@ -285,9 +278,7 @@ class FremdsichtGrenzeTest(unittest.TestCase):
 
     def _issue(self, key: str, reporter: str) -> dict[str, object]:
         """Ein Ticket in einem Rueckgabe-Status mit gegebenem Autor."""
-        alt = (dt.datetime.now(dt.UTC) - dt.timedelta(days=90)).strftime(
-            "%Y-%m-%dT%H:%M:%S.000+0000"
-        )
+        alt = (dt.datetime.now(dt.UTC) - dt.timedelta(days=90)).strftime("%Y-%m-%dT%H:%M:%S.000+0000")
         return {
             "key": key,
             "fields": {
@@ -306,9 +297,7 @@ class FremdsichtGrenzeTest(unittest.TestCase):
         # Fuer fremde Personen werden Worklogs gar nicht erst geholt. Ohne sie
         # darf der Marker nicht gesetzt werden - geraten wird nicht.
         config = BoardConfig(active_status=("In Arbeit",))
-        board = build_board(
-            [self._issue("PROJ-1", ID_B)], config, account_id=ID_A, account_ids=[ID_A]
-        )
+        board = build_board([self._issue("PROJ-1", ID_B)], config, account_id=ID_A, account_ids=[ID_A])
         alle = [t for gruppe in board.groups for t in gruppe.tickets]
         self.assertEqual(1, len(alle))
         self.assertNotIn(Marker.PILE_OF_SHAME, alle[0].markers)
@@ -400,9 +389,7 @@ class EinstellungsseiteTest(unittest.IsolatedAsyncioTestCase):
         gespeichert = ergebnis["team_members"]
         assert isinstance(gespeichert, list)
         # Alphabetisch, nicht in Eingabereihenfolge.
-        self.assertEqual(
-            ["Anna Muster", "Reiner Beispiel"], [m["display_name"] for m in gespeichert]
-        )
+        self.assertEqual(["Anna Muster", "Reiner Beispiel"], [m["display_name"] for m in gespeichert])
         self.assertEqual([ID_A, ID_B], gespeichert[1]["account_ids"])
 
     async def test_treffer_wird_als_neue_person_uebernommen(self) -> None:
@@ -558,9 +545,7 @@ class TeamTabTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("", tabelle.member)
 
     async def test_auswahlfeld_zeigt_die_merkliste(self) -> None:
-        tabelle = TicketBoardTable(
-            MODE_TEAM, members=["Anna Muster", "Reiner Beispiel"], id="board-team"
-        )
+        tabelle = TicketBoardTable(MODE_TEAM, members=["Anna Muster", "Reiner Beispiel"], id="board-team")
         async with self._app(tabelle).run_test() as pilot:
             await pilot.pause()
             self.assertEqual("Anna Muster", tabelle.member)
@@ -569,17 +554,13 @@ class TeamTabTest(unittest.IsolatedAsyncioTestCase):
         # Eine andere Person ist ein anderer Bestand. Das Widget filtert
         # deshalb nicht selbst, sondern bittet um einen neuen Abruf.
         gemeldet: list[str] = []
-        tabelle = TicketBoardTable(
-            MODE_TEAM, members=["Anna Muster", "Reiner Beispiel"], id="board-team"
-        )
+        tabelle = TicketBoardTable(MODE_TEAM, members=["Anna Muster", "Reiner Beispiel"], id="board-team")
 
         class _App(App[None]):
             def compose(self):  # type: ignore[no-untyped-def]
                 yield tabelle
 
-            def on_ticket_board_table_member_changed(
-                self, event: TicketBoardTable.MemberChanged
-            ) -> None:
+            def on_ticket_board_table_member_changed(self, event: TicketBoardTable.MemberChanged) -> None:
                 gemeldet.append(event.name)
 
         async with _App().run_test() as pilot:
@@ -590,9 +571,7 @@ class TeamTabTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(["Reiner Beispiel"], gemeldet)
 
     async def test_geaenderte_merkliste_haelt_die_gewaehlte_person(self) -> None:
-        tabelle = TicketBoardTable(
-            MODE_TEAM, members=["Anna Muster", "Reiner Beispiel"], id="board-team"
-        )
+        tabelle = TicketBoardTable(MODE_TEAM, members=["Anna Muster", "Reiner Beispiel"], id="board-team")
         async with self._app(tabelle).run_test() as pilot:
             await pilot.pause()
             tabelle.query_one(f"#board-member-{MODE_TEAM}", Select).value = "Reiner Beispiel"
@@ -605,9 +584,7 @@ class TeamTabTest(unittest.IsolatedAsyncioTestCase):
         # Wird die gewaehlte Person entfernt, faellt die Auswahl auf den
         # ersten Eintrag - aber sichtbar, nicht unter Beibehaltung des alten
         # Namens im Feld.
-        tabelle = TicketBoardTable(
-            MODE_TEAM, members=["Anna Muster", "Reiner Beispiel"], id="board-team"
-        )
+        tabelle = TicketBoardTable(MODE_TEAM, members=["Anna Muster", "Reiner Beispiel"], id="board-team")
         async with self._app(tabelle).run_test() as pilot:
             await pilot.pause()
             tabelle.query_one(f"#board-member-{MODE_TEAM}", Select).value = "Reiner Beispiel"
@@ -624,21 +601,13 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
         # Der Beleg, dass die Ansicht wirklich in der Anwendung ankommt:
         # dass ein Widget fuer sich funktioniert, sagt darueber nichts.
         Settings.SETTINGS_FILE.write_text(
-            json.dumps(
-                {
-                    "team_members": [
-                        {"display_name": "Reiner Beispiel", "account_ids": [ID_A]}
-                    ]
-                }
-            ),
+            json.dumps({"team_members": [{"display_name": "Reiner Beispiel", "account_ids": [ID_A]}]}),
             encoding="utf-8",
         )
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
-            reiter = [
-                pane.id for pane in app.query_one("#view-tabs", TabbedContent).query("TabPane")
-            ]
+            reiter = [pane.id for pane in app.query_one("#view-tabs", TabbedContent).query("TabPane")]
             self.assertIn("tab-team", reiter)
             # Das Auswahlfeld gehoert genau in diesen einen Reiter.
             self.assertEqual(1, len(app.query(f"#board-member-{MODE_TEAM}")))
@@ -648,7 +617,7 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
         # Ein Abruf ohne Person fiele auf currentUser() zurueck und zeigte
         # die eigenen Tickets unter fremder Ueberschrift.
         Settings.SETTINGS_FILE.write_text(json.dumps({}), encoding="utf-8")
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
             # Das Auswahlfeld ist trotzdem da - nur ohne waehlbare Person.
@@ -663,18 +632,12 @@ class AnwendungTest(unittest.IsolatedAsyncioTestCase):
         # Der zweite Fehler vom 10.08.2026: die gepflegte Merkliste blieb im
         # Einstellungsdialog haengen. Das Widget erfuhr nie davon.
         Settings.SETTINGS_FILE.write_text(json.dumps({}), encoding="utf-8")
-        app = JiraTimesheetApp()
+        app = TicketProfilerApp()
         async with app.run_test() as pilot:
             await pilot.pause()
             self.assertIsNone(app._current_member())
 
-            app._on_settings_closed(
-                {
-                    "team_members": [
-                        {"display_name": "Reiner Beispiel", "account_ids": [ID_A]}
-                    ]
-                }
-            )
+            app._on_settings_closed({"team_members": [{"display_name": "Reiner Beispiel", "account_ids": [ID_A]}]})
             await pilot.pause()
 
             # Nicht nur der gemeldete Name zaehlt: das Auswahlfeld muss
@@ -706,10 +669,7 @@ class SichtbarkeitTest(unittest.IsolatedAsyncioTestCase):
         # Mit gefuellter Merkliste: bei leerer Liste ist die Seite kuerzer
         # als im Betrieb, und der Test wuerde zu frueh gruen.
         werte = Settings().to_dict()
-        werte["team_members"] = [
-            {"display_name": f"Person {i}", "account_ids": [f"kennung{i}"]}
-            for i in range(5)
-        ]
+        werte["team_members"] = [{"display_name": f"Person {i}", "account_ids": [f"kennung{i}"]} for i in range(5)]
         screen = SettingsScreen(werte, lang="de")
 
         class _App(App[None]):
@@ -734,11 +694,7 @@ class SichtbarkeitTest(unittest.IsolatedAsyncioTestCase):
                 "team-btn-remove",
             ):
                 bereich = screen.query_one(f"#{wid}").region
-                passt = (
-                    bereich.y >= 0
-                    and bereich.y + bereich.height <= hoehe
-                    and bereich.width > 1
-                )
+                passt = bereich.y >= 0 and bereich.y + bereich.height <= hoehe and bereich.width > 1
                 if not passt:
                     unsichtbar.append(f"{wid} (y={bereich.y}, b={bereich.width})")
 
@@ -760,7 +716,6 @@ class SichtbarkeitTest(unittest.IsolatedAsyncioTestCase):
             breite = screen.query_one("#team-target", Select).region.width
 
         self.assertGreaterEqual(breite, 20)
-
 
     async def test_enter_auf_einem_treffer_uebernimmt_ihn(self) -> None:
         # Der eigentliche Bedienfehler vom 10.08.2026: der Uebernahme-Knopf
@@ -836,9 +791,7 @@ class AbgeschlossenTest(unittest.TestCase):
         )
 
     def _issue(self, key: str, status: str) -> dict[str, object]:
-        alt = (dt.datetime.now(dt.UTC) - dt.timedelta(days=200)).strftime(
-            "%Y-%m-%dT%H:%M:%S.000+0000"
-        )
+        alt = (dt.datetime.now(dt.UTC) - dt.timedelta(days=200)).strftime("%Y-%m-%dT%H:%M:%S.000+0000")
         return {
             "key": key,
             "fields": {
@@ -858,10 +811,7 @@ class AbgeschlossenTest(unittest.TestCase):
             self._config(),
             account_id=ID_A,
         )
-        rollen = {
-            gruppe.role: [ticket.key for ticket in gruppe.tickets]
-            for gruppe in board.groups
-        }
+        rollen = {gruppe.role: [ticket.key for ticket in gruppe.tickets] for gruppe in board.groups}
         self.assertEqual(["PROJ-1"], rollen[Role.CLOSING])
         self.assertEqual(["PROJ-2"], rollen[Role.DONE])
 
@@ -874,9 +824,7 @@ class AbgeschlossenTest(unittest.TestCase):
             account_id=ID_A,
         )
         reihenfolge = [gruppe.role for gruppe in board.groups]
-        self.assertLess(
-            reihenfolge.index(Role.CLOSING), reihenfolge.index(Role.DONE)
-        )
+        self.assertLess(reihenfolge.index(Role.CLOSING), reihenfolge.index(Role.DONE))
 
     def test_abgeschlossen_erzeugt_keinen_pile_of_shame(self) -> None:
         # Eine Schwelle wuerde Tickets anmahnen, an denen nichts mehr zu tun
@@ -895,11 +843,7 @@ class AbgeschlossenTest(unittest.TestCase):
                 "PROJ-2": WorklogInfo(count=0),
             },
         )
-        marker = {
-            ticket.key: ticket.markers
-            for gruppe in board.groups
-            for ticket in gruppe.tickets
-        }
+        marker = {ticket.key: ticket.markers for gruppe in board.groups for ticket in gruppe.tickets}
         self.assertNotIn(Marker.PILE_OF_SHAME, marker["PROJ-1"])
         # Gegenprobe: in der Uebergabe-Gruppe greift dieselbe Schwelle sehr wohl.
         self.assertIn(Marker.PILE_OF_SHAME, marker["PROJ-2"])
@@ -923,9 +867,7 @@ class AbgeschlossenTest(unittest.TestCase):
         alt["fields"]["issuelinks"] = [
             {
                 "type": {"inward": "is blocked by"},
-                "inwardIssue": {
-                    "fields": {"status": {"statusCategory": {"key": "indeterminate"}}}
-                },
+                "inwardIssue": {"fields": {"status": {"statusCategory": {"key": "indeterminate"}}}},
             }
         ]
         board = build_board([alt], config, account_id=ID_A)

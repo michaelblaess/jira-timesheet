@@ -22,9 +22,9 @@ from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from textual.widgets import Input, Select
 
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.export_format import DEFAULT_FORMAT, format_for_key, format_for_path
-from jira_timesheet.screens.export_save_screen import ExportSaveScreen
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.export_format import DEFAULT_FORMAT, format_for_key, format_for_path
+from ticketprofiler_tui.screens.export_save_screen import ExportSaveScreen
 
 _START_NAME = "Stundenzettel_2026-09-01_2026-09-30_20260909_095126.xlsx"
 

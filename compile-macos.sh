@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# compile-macos.sh - compiles jira-timesheet into a standalone macOS binary with Nuitka.
+# compile-macos.sh - compiles ticketprofiler-tui into a standalone macOS binary with Nuitka.
 #
 # Produces a self-contained --standalone build (no Python install needed on the
-# target machine). Output: dist/jira-timesheet/jira-timesheet plus its shared
-# libraries, and dist/jira-timesheet-vX.Y.Z-macos-<arch>.tar.gz ready to hand out.
+# target machine). Output: dist/ticketprofiler-tui/ticketprofiler-tui plus its shared
+# libraries, and dist/ticketprofiler-tui-vX.Y.Z-macos-<arch>.tar.gz ready to hand out.
 #
 # Build-Maschine braucht die Xcode Command Line Tools (liefern clang):
 #   xcode-select --install
@@ -12,17 +12,17 @@
 # - Es entsteht KEIN .app-Bundle - das ist ein Terminal-/TUI-Programm.
 # - Nuitka signiert die Binary auf macOS automatisch ad-hoc. Beim Download
 #   setzt macOS ein Quarantaene-Attribut - der Empfaenger muss es entfernen:
-#     xattr -dr com.apple.quarantine jira-timesheet
+#     xattr -dr com.apple.quarantine ticketprofiler-tui
 #   Fuer Verteilung ohne Gatekeeper-Warnung braeuchte es eine Apple Developer
 #   ID + Notarisierung (separater Schritt, hier nicht abgedeckt).
 
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-entry="$root/src/jira_timesheet/__main__.py"
-init_py="$root/src/jira_timesheet/__init__.py"
+entry="$root/src/ticketprofiler_tui/__main__.py"
+init_py="$root/src/ticketprofiler_tui/__init__.py"
 out_dir="$root/dist"
-dist_dir="$out_dir/jira-timesheet"
+dist_dir="$out_dir/ticketprofiler-tui"
 arch="$(uname -m)"   # arm64 (Apple Silicon) oder x86_64 (Intel)
 
 # venv-Python bevorzugen, sonst System-Python
@@ -56,7 +56,7 @@ if [ -z "$version" ]; then
     exit 1
 fi
 
-echo "Compiling jira-timesheet v$version ($arch) with Nuitka..."
+echo "Compiling ticketprofiler-tui v$version ($arch) with Nuitka..."
 
 # Alten Build verwerfen - das Ergebnis soll reproduzierbar sein
 rm -rf "$dist_dir"
@@ -65,7 +65,7 @@ started=$(date +%s)
 
 # --standalone        : self-contained, kein Python auf dem Zielrechner noetig
 # --remove-output     : C-/Objekt-Zwischendateien nach dem Build aufraeumen
-# --include-package-data=jira_timesheet : Datendateien (z.B. *.tcss) mitnehmen
+# --include-package-data=ticketprofiler_tui : Datendateien (z.B. *.tcss) mitnehmen
 # Nuitka als Build-Tool sicherstellen (kein Dev-Dep, wird ad-hoc installiert).
 # 'uv sync' ohne --inexact entfernt es wieder, daher: nach jedem Sync pruefen.
 if ! "$python" -m nuitka --version >/dev/null 2>&1; then
@@ -77,10 +77,10 @@ fi
     --standalone \
     --assume-yes-for-downloads \
     --remove-output \
-    --include-package=jira_timesheet \
-    --include-package-data=jira_timesheet \
+    --include-package=ticketprofiler_tui \
+    --include-package-data=ticketprofiler_tui \
     --output-dir="$out_dir" \
-    --output-filename=jira-timesheet \
+    --output-filename=ticketprofiler-tui \
     "$entry"
 
 # Nuitka benennt den dist-Ordner nach dem Hauptmodul (__main__.dist) - umbenennen
@@ -91,7 +91,7 @@ fi
 # Selbsttest gegen die FERTIGE Binary: ein gruener Compile beweist nicht, dass
 # das Programm startet.
 echo "Selbsttest..."
-if ! ausgabe="$("$dist_dir/jira-timesheet" --version 2>&1)"; then
+if ! ausgabe="$("$dist_dir/ticketprofiler-tui" --version 2>&1)"; then
     echo "Selbsttest fehlgeschlagen: $ausgabe" >&2
     exit 1
 fi
@@ -101,14 +101,14 @@ case "$ausgabe" in
 esac
 
 elapsed=$(( $(date +%s) - started ))
-exe="$dist_dir/jira-timesheet"
+exe="$dist_dir/ticketprofiler-tui"
 size_mb=$(du -sm "$dist_dir" | cut -f1)
 
 # Verteilbares Archiv: tar.gz statt zip - tar bewahrt das Ausfuehrungs-Flag
 # der Binary, ein zip wuerde es verlieren.
-tarball="$out_dir/jira-timesheet-v$version-macos-$arch.tar.gz"
+tarball="$out_dir/ticketprofiler-tui-v$version-macos-$arch.tar.gz"
 rm -f "$tarball"
-tar -czf "$tarball" -C "$out_dir" jira-timesheet
+tar -czf "$tarball" -C "$out_dir" ticketprofiler-tui
 tar_mb=$(du -sm "$tarball" | cut -f1)
 
 echo ""

@@ -12,9 +12,9 @@ from typing import Any
 
 from textual.widgets import Tabs
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.screens.export_save_screen import ExportSaveScreen
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.screens.export_save_screen import ExportSaveScreen
 
 
 async def _settle(pilot: Any) -> None:
@@ -26,7 +26,7 @@ async def _settle(pilot: Any) -> None:
 async def test_es_gibt_genau_eine_export_aktion() -> None:
     # Gegenprobe zur Zusammenlegung: blieben die alten Aktionen stehen,
     # haetten wir zwei Tasten fuer denselben Dialog.
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     assert hasattr(app, "action_export")
     assert not hasattr(app, "action_export_excel")
     assert not hasattr(app, "action_export_pdf")
@@ -48,7 +48,7 @@ def _stil_festlegen(stil: str) -> None:
     einstellungen.save()
 
 
-def _gebundene_tasten(app: JiraTimesheetApp) -> dict[str, str]:
+def _gebundene_tasten(app: TicketProfilerApp) -> dict[str, str]:
     """Liest, welche Taste welche Aktion ausloest.
 
     Args:
@@ -58,16 +58,12 @@ def _gebundene_tasten(app: JiraTimesheetApp) -> dict[str, str]:
         Taste auf Aktionsname.
     """
 
-    return {
-        key: binding.action
-        for key, bindings in app._bindings.key_to_bindings.items()
-        for binding in bindings
-    }
+    return {key: binding.action for key, bindings in app._bindings.key_to_bindings.items() for binding in bindings}
 
 
 async def test_f10_ist_der_export_und_f9_das_anonymisieren() -> None:
     _stil_festlegen("function_keys")
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await _settle(pilot)
         gebunden = _gebundene_tasten(app)
@@ -82,7 +78,7 @@ async def test_f10_ist_der_export_und_f9_das_anonymisieren() -> None:
 
 async def test_im_bestandsstil_bleibt_e_der_export() -> None:
     _stil_festlegen("classic")
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await _settle(pilot)
         gebunden = _gebundene_tasten(app)
@@ -96,7 +92,7 @@ async def test_im_bestandsstil_bleibt_e_der_export() -> None:
 
 
 async def test_ohne_stundenzettel_bleibt_die_taste_aus_dem_footer() -> None:
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await _settle(pilot)
         assert app._timesheet is None
@@ -104,7 +100,7 @@ async def test_ohne_stundenzettel_bleibt_die_taste_aus_dem_footer() -> None:
 
 
 async def test_export_oeffnet_den_speichern_dialog(monkeypatch: Any) -> None:
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await _settle(pilot)
         # Einen Stundenzettel unterschieben - ohne ihn bricht die Aktion mit
@@ -125,10 +121,10 @@ async def test_export_oeffnet_den_speichern_dialog(monkeypatch: Any) -> None:
 
 
 async def test_der_footer_zeigt_den_export_nur_einmal() -> None:
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await _settle(pilot)
-        from jira_timesheet import keymap
+        from ticketprofiler_tui import keymap
 
         bindings = keymap.resolve(Settings(keymap_style="function_keys")).bindings
         assert "export_excel" not in bindings
@@ -138,9 +134,8 @@ async def test_der_footer_zeigt_den_export_nur_einmal() -> None:
         # Tabs bleiben unberuehrt - reine Absicherung, dass die App steht.
         assert app.query_one(Tabs) is not None
 
-async def test_der_dialog_geht_auch_ohne_schreibtisch_auf(
-    tmp_path: Any, monkeypatch: Any
-) -> None:
+
+async def test_der_dialog_geht_auch_ohne_schreibtisch_auf(tmp_path: Any, monkeypatch: Any) -> None:
     """Auf einem Rechner ohne Verzeichnis "Desktop" darf der Dialog nicht abstuerzen.
 
     Genau das ist auf dem Linux-Runner der CI passiert: die Vorbelegung stand
@@ -150,15 +145,15 @@ async def test_der_dialog_geht_auch_ohne_schreibtisch_auf(
     """
     from pathlib import Path
 
-    from jira_timesheet.screens.export_save_screen import ExportSaveScreen
     from tests.test_export_formats import beispiel_stundenzettel
+    from ticketprofiler_tui.screens.export_save_screen import ExportSaveScreen
 
     heim = tmp_path / "heim-ohne-schreibtisch"
     heim.mkdir()
     assert not (heim / "Desktop").exists()
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: heim))
 
-    app = JiraTimesheetApp()
+    app = TicketProfilerApp()
     async with app.run_test() as pilot:
         await _settle(pilot)
         app._timesheet = beispiel_stundenzettel()

@@ -6,16 +6,16 @@ import datetime as dt
 from typing import Any
 from unittest import mock
 
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.services import new_tickets_export
-from jira_timesheet.services.jira_client import JiraClientError
-from jira_timesheet.services.new_tickets_export import (
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.services import new_tickets_export
+from ticketprofiler_tui.services.jira_client import JiraClientError
+from ticketprofiler_tui.services.new_tickets_export import (
     FORMAT,
     default_workdays,
     export_new_tickets,
     ticket_to_dict,
 )
-from jira_timesheet.services.ticket_board import AccountIdError, Ticket
+from ticketprofiler_tui.services.ticket_board import AccountIdError, Ticket
 
 ANNA_ID = "712020:aaaaaaaa-0000-0000-0000-000000000001"
 # Dienstag, 22.09.2026 - der Vortag ist ein Montag.

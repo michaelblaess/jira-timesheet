@@ -28,10 +28,10 @@ from typing import Any
 
 import pytest
 
-from jira_timesheet.app import JiraTimesheetApp
-from jira_timesheet.i18n import load_locale
-from jira_timesheet.models.settings import Settings
-from jira_timesheet.services import cache_service
+from ticketprofiler_tui.app import TicketProfilerApp
+from ticketprofiler_tui.i18n import load_locale
+from ticketprofiler_tui.models.settings import Settings
+from ticketprofiler_tui.services import cache_service
 
 # Obergrenze fuer jedes Warten. Sie ist KEINE erwartete Dauer, sondern eine
 # Reissleine: wird sie erreicht, haengt etwas, und der Test soll das melden
@@ -144,13 +144,9 @@ async def _startabruf_abwarten(pilot: Any) -> None:
     Also erst abwarten, dann die Zaehler leeren - sonst misst der Test eine
     Lage, die er gar nicht hergestellt hat.
     """
-    await _warte_bis(
-        pilot, lambda: len(FakeJiraClient.started) >= 1, "der Startabruf laeuft an"
-    )
+    await _warte_bis(pilot, lambda: len(FakeJiraClient.started) >= 1, "der Startabruf laeuft an")
     FakeJiraClient.release.set()
-    await _warte_bis(
-        pilot, lambda: len(FakeJiraClient.completed) >= 1, "der Startabruf laeuft durch"
-    )
+    await _warte_bis(pilot, lambda: len(FakeJiraClient.completed) >= 1, "der Startabruf laeuft durch")
     FakeJiraClient.started.clear()
     FakeJiraClient.completed.clear()
     FakeJiraClient.release = asyncio.Event()
@@ -160,7 +156,7 @@ async def _startabruf_abwarten(pilot: Any) -> None:
 def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Verlegt Einstellungen, Cache und Datenbank nach tmp_path.
 
-    Ohne das schreiben die Tests in die echte ~/.jira-timesheet - inklusive
+    Ohne das schreiben die Tests in die echte ~/.ticketprofiler-tui - inklusive
     Cache-Dateien und Zugangsdaten des Entwicklers.
     """
     load_locale("de")
@@ -176,13 +172,13 @@ def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def app(monkeypatch: pytest.MonkeyPatch) -> JiraTimesheetApp:
+def app(monkeypatch: pytest.MonkeyPatch) -> TicketProfilerApp:
     """Eine startklare App mit vorgetaeuschtem Jira-Zugang."""
-    monkeypatch.setattr("jira_timesheet.app.JiraClient", FakeJiraClient)
+    monkeypatch.setattr("ticketprofiler_tui.app.JiraClient", FakeJiraClient)
     # Der Haftungshinweis wuerde den Start blockieren - hier nicht das Thema.
-    monkeypatch.setattr(JiraTimesheetApp, "_ask_disclaimer", lambda self: None)
+    monkeypatch.setattr(TicketProfilerApp, "_ask_disclaimer", lambda self: None)
 
-    instance = JiraTimesheetApp()
+    instance = TicketProfilerApp()
     instance._settings.jira_host = "https://example.atlassian.net"
     instance._settings.email = "test@example.com"
     instance._settings.jira_token = "geheim"
@@ -190,7 +186,7 @@ def app(monkeypatch: pytest.MonkeyPatch) -> JiraTimesheetApp:
 
 
 async def test_second_run_starts_while_first_is_still_fetching(
-    app: JiraTimesheetApp,
+    app: TicketProfilerApp,
 ) -> None:
     """Der Kernfall: ein Zeitraumwechsel mitten im Abruf startet wirklich neu.
 
@@ -202,35 +198,27 @@ async def test_second_run_starts_while_first_is_still_fetching(
         await _startabruf_abwarten(pilot)
 
         app._generate(force_refresh=True)
-        await _warte_bis(
-            pilot, lambda: len(FakeJiraClient.started) == 1, "erster Abruf laeuft an"
-        )
+        await _warte_bis(pilot, lambda: len(FakeJiraClient.started) == 1, "erster Abruf laeuft an")
 
         # Das ist der Zeitraumwechsel: zweiter Auslauf, waehrend der erste haengt.
         # Dass er wirklich haengt, ist hier keine Hoffnung mehr, sondern
         # zugesichert - er endet erst auf "release".
         app._generate(force_refresh=True)
-        await _warte_bis(
-            pilot, lambda: len(FakeJiraClient.started) == 2, "zweiter Abruf laeuft an"
-        )
+        await _warte_bis(pilot, lambda: len(FakeJiraClient.started) == 2, "zweiter Abruf laeuft an")
 
         FakeJiraClient.release.set()
-        await _warte_bis(
-            pilot, lambda: app._generating is False, "beide Laeufe kommen zur Ruhe"
-        )
+        await _warte_bis(pilot, lambda: app._generating is False, "beide Laeufe kommen zur Ruhe")
         await _lauf_beruhigen(pilot)
 
         assert len(FakeJiraClient.started) == 2, (
             "der zweite Abruf wurde verworfen - der Anwender sieht eine App, "
             "die auf den Zeitraumwechsel nicht mehr reagiert"
         )
-        assert len(FakeJiraClient.completed) == 1, (
-            "genau ein Abruf darf durchlaufen - der abgebrochene nicht"
-        )
+        assert len(FakeJiraClient.completed) == 1, "genau ein Abruf darf durchlaufen - der abgebrochene nicht"
 
 
 async def test_running_flag_is_released_after_cancellation(
-    app: JiraTimesheetApp,
+    app: TicketProfilerApp,
 ) -> None:
     """Nach Abbruch und Nachfolger darf das Laufzeichen nicht haengen bleiben.
 
@@ -242,25 +230,19 @@ async def test_running_flag_is_released_after_cancellation(
         await _startabruf_abwarten(pilot)
 
         app._generate(force_refresh=True)
-        await _warte_bis(
-            pilot, lambda: len(FakeJiraClient.started) == 1, "erster Abruf laeuft an"
-        )
+        await _warte_bis(pilot, lambda: len(FakeJiraClient.started) == 1, "erster Abruf laeuft an")
         app._generate(force_refresh=True)
-        await _warte_bis(
-            pilot, lambda: len(FakeJiraClient.started) == 2, "zweiter Abruf laeuft an"
-        )
+        await _warte_bis(pilot, lambda: len(FakeJiraClient.started) == 2, "zweiter Abruf laeuft an")
 
         FakeJiraClient.release.set()
-        await _warte_bis(
-            pilot, lambda: app._generating is False, "Laufzeichen wird freigegeben"
-        )
+        await _warte_bis(pilot, lambda: app._generating is False, "Laufzeichen wird freigegeben")
         await _lauf_beruhigen(pilot)
 
         assert app._generating is False, "Laufzeichen haengt - Abrufe bleiben gesperrt"
 
 
 async def test_fast_month_navigation_triggers_only_one_fetch(
-    app: JiraTimesheetApp,
+    app: TicketProfilerApp,
 ) -> None:
     """Drei Tastendruecke am Stueck ergeben einen Abruf, nicht drei."""
     async with app.run_test() as pilot:
@@ -273,22 +255,19 @@ async def test_fast_month_navigation_triggers_only_one_fetch(
 
         # Der Entpreller arbeitet mit einem echten Timer - gewartet wird
         # trotzdem darauf, DASS er gefeuert hat, nicht eine geschaetzte Frist.
-        await _warte_bis(
-            pilot, lambda: len(FakeJiraClient.started) >= 1, "der Entpreller feuert"
-        )
+        await _warte_bis(pilot, lambda: len(FakeJiraClient.started) >= 1, "der Entpreller feuert")
         # Und danach: kommt noch etwas nach? Genau das ist die Frage des Tests.
         await _lauf_beruhigen(pilot)
         FakeJiraClient.release.set()
         await _lauf_beruhigen(pilot)
 
         assert len(FakeJiraClient.started) == 1, (
-            f"erwartet: 1 Abruf nach dem Blaettern, tatsaechlich "
-            f"{len(FakeJiraClient.started)}"
+            f"erwartet: 1 Abruf nach dem Blaettern, tatsaechlich {len(FakeJiraClient.started)}"
         )
 
 
 async def test_der_stundenzettel_laedt_beim_start_von_selbst(
-    app: JiraTimesheetApp,
+    app: TicketProfilerApp,
 ) -> None:
     """Frueher blieb er leer, bis jemand "g" drueckte.
 
@@ -313,8 +292,8 @@ async def test_ohne_zugang_laedt_nichts_von_selbst(
     Ohne Host, Mailadresse und Token gibt es nichts zu holen. Ein Abruf
     endete in einer Fehlermeldung, die niemand angefordert hat.
     """
-    monkeypatch.setattr("jira_timesheet.app.JiraClient", FakeJiraClient)
-    monkeypatch.setattr(JiraTimesheetApp, "_ask_disclaimer", lambda self: None)
+    monkeypatch.setattr("ticketprofiler_tui.app.JiraClient", FakeJiraClient)
+    monkeypatch.setattr(TicketProfilerApp, "_ask_disclaimer", lambda self: None)
 
     # Die Meldungen mitschreiben. Dass NICHTS ABGERUFEN wird, allein zu
     # pruefen genuegt nicht: _generate bricht ohne Token ohnehin ab, der Test
@@ -323,12 +302,12 @@ async def test_ohne_zugang_laedt_nichts_von_selbst(
     # aufpoppt, ohne dass jemand etwas angefordert haette.
     meldungen: list[str] = []
     monkeypatch.setattr(
-        JiraTimesheetApp,
+        TicketProfilerApp,
         "notify",
         lambda self, message, **kwargs: meldungen.append(str(message)),
     )
 
-    ohne_zugang = JiraTimesheetApp()
+    ohne_zugang = TicketProfilerApp()
     ohne_zugang._settings.jira_host = "https://example.atlassian.net"
     ohne_zugang._settings.email = "test@example.com"
     ohne_zugang._settings.jira_token = ""
@@ -338,4 +317,3 @@ async def test_ohne_zugang_laedt_nichts_von_selbst(
 
     assert FakeJiraClient.started == [], "ohne Token darf nichts abgerufen werden"
     assert meldungen == [], f"unaufgeforderte Meldung beim Start: {meldungen}"
-

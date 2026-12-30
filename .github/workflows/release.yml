@@ -62,8 +62,8 @@ jobs:
           retention-days: 1
           name: dist-${{ matrix.os }}
           path: |
-            dist/jira-timesheet-v*.zip
-            dist/jira-timesheet-v*.tar.gz
+            dist/ticketprofiler-tui-v*.zip
+            dist/ticketprofiler-tui-v*.tar.gz
 
   release:
     needs: build
