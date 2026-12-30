@@ -156,7 +156,7 @@
   "jira.login_failed": "Jira login failed. Please check the token.",
   "jira.no_account_id": "Jira did not return an account ID, so your own worklogs cannot be told apart from others.",
   "jira.retry": "[yellow]Jira answered HTTP {status} - retrying in {seconds} s[/yellow]",
-  "jira.tls_failed": "[red]Certificate verification failed: {error}[/red]\n[yellow]Behind a corporate proxy its root certificate is usually missing. Add it under Settings -> Network as a CA bundle.[/yellow]",
+  "jira.tls_failed": "Certificate verification failed: {error}\nBehind a corporate proxy its root certificate is usually missing. Add it under Settings -> Network as a CA bundle.",
   "jira.tls_file_missing": "Certificate file not found: {path}",
   "jira.worklog_fetch_failed": "The worklogs of {issue} could not be read (HTTP {status}). The period is not shown because hours would be missing.",
   "jira.worklog_progress": "[dim]Worklogs: {done}/{total} issues checked[/dim]",

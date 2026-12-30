@@ -66,8 +66,8 @@ class ConfirmScreen(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         """Baut Titel, Meldung und die beiden Buttons."""
         with Vertical():
-            yield Static(self._title, id="confirm-title")
-            yield Static(self._message, id="confirm-message")
+            yield Static(self._title, id="confirm-title", markup=False)
+            yield Static(self._message, id="confirm-message", markup=False)
             with Horizontal(id="confirm-buttons"):
                 yield Button(self._ok_label, variant="error", id="confirm-ok")
                 yield Button(t("common.btn_cancel_plain"), variant="default", id="confirm-cancel")

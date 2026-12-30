@@ -83,7 +83,7 @@ class TeamRosterPanel(Vertical):
             yield Button(t("settings.team_search"), id="team-btn-search")
 
         yield DataTable(id="team-hits", cursor_type="row")
-        yield Static("", id="team-state", classes="team-state")
+        yield Static("", id="team-state", classes="team-state", markup=False)
 
         with Horizontal(classes="team-row"):
             yield Label(t("settings.team_add_as"))

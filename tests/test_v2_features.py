@@ -9,16 +9,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from textual.widgets import Input
+from rich.text import Text
+from textual.widgets import Input, Static
 
 from tests.test_month_flow import FakeClient, app, loaded, open_tab, settle, until  # noqa: F401
 from ticketprofiler_tui.app import TicketProfilerApp
-from ticketprofiler_tui.i18n import current_language, load_locale, use_language
+from ticketprofiler_tui.i18n import current_language, load_locale, t, use_language
 from ticketprofiler_tui.models.export_format import EXCEL, suggested_name
 from ticketprofiler_tui.models.profiles import active_name, add_profile, profile_names, remove_profile, switch_profile
 from ticketprofiler_tui.models.secret_store import SecretStore, system_backend
 from ticketprofiler_tui.models.settings import Settings
 from ticketprofiler_tui.models.timesheet import WorklogEntry
+from ticketprofiler_tui.screens.confirm_screen import ConfirmScreen
 from ticketprofiler_tui.screens.manual_entry_screen import ManualEntryScreen
 from ticketprofiler_tui.screens.profiles_screen import ProfileAction, ProfileChoice, ProfilesScreen
 from ticketprofiler_tui.services.cache_service import CacheService
@@ -344,3 +346,35 @@ def test_report_in_english_means_the_same() -> None:
     visible = re.sub(r"<style>.*?</style>", "", html, flags=re.S)
     assert [word for word in GERMAN if word in visible] == []
     assert "report." not in html
+
+
+@pytest.mark.parametrize("name", ["[Kunde] A", "[/b]", "[@click=app.quit]weg[/]"])
+async def test_confirm_dialog_shows_names_literally(app: TicketProfilerApp, name: str) -> None:  # noqa: F811
+    """Ein Name mit eckigen Klammern ist Text, kein Markup - er liess den Dialog sonst abstuerzen."""
+    async with app.run_test(size=(140, 45)) as pilot:
+        await app.push_screen(ConfirmScreen(name, title=name))
+        await pilot.pause()
+        for widget in app.screen.query(Static):
+            if widget.id in ("confirm-title", "confirm-message"):
+                assert str(widget.render()) == name
+
+
+async def test_foreign_text_in_hints_and_log_stays_literal(app: TicketProfilerApp) -> None:  # noqa: F811
+    """Fehlertext vom Server und Anzeigenamen aus Jira duerfen kein Markup sein."""
+    foreign = "[@click=app.quit]weg[/] [/b]"
+    async with app.run_test(size=(140, 45)) as pilot:
+        await loaded(app, pilot)
+        app._new_failed(foreign)
+        app._board_failed(app._board_widget("team"), foreign)
+        await pilot.pause()
+        for widget_id in ("#new-hint", "#board-hint-team"):
+            assert str(app.query_one(widget_id, Static).render()) == foreign
+        # Zweimal gemeldet, zweimal im Log - eine Zeile mit kaputtem Markup ging bisher verloren.
+        assert Text.from_markup(app._render_log_line(app._log_lines[-1])).plain == foreign
+
+
+def test_tls_message_carries_no_markup() -> None:
+    """Die Meldung steht auch in der Einblendung, und die zeigt Auszeichnung woertlich."""
+    for lang in ("de", "en"):
+        with use_language(lang):
+            assert "[" not in t("jira.tls_failed", error="x")

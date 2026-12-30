@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from rich.markup import escape
 from textual import work
 from textual.app import App, ComposeResult
 from textual.timer import Timer
@@ -880,10 +881,10 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self._write_log(t("log.aborted"))
             raise
         except JiraClientError as exc:
-            self._write_log(t("log.error", error=exc))
+            self._write_log(t("log.error", error=escape(str(exc))))
             self.notify(str(exc), severity="error")
         except Exception as exc:
-            self._write_log(t("log.unexpected_error", error=exc))
+            self._write_log(t("log.unexpected_error", error=escape(str(exc))))
             self.notify(t("notify.error", error=exc), severity="error")
         finally:
             # Nur der juengste Lauf raeumt auf - ein abgebrochener Vorgaenger
@@ -942,11 +943,11 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         try:
             data = await client.get_ticket_lifecycle(key)
         except JiraClientError as exc:
-            self._write_log(f"[red]{exc}[/red]")
+            self._write_log(f"[red]{escape(str(exc))}[/red]")
             self.notify(str(exc), severity="error")
             return
         except Exception as exc:  # noqa: BLE001 - ohne Netz soll eine Meldung kommen, kein Absturzdialog
-            self._write_log(t("log.error", error=f"{type(exc).__name__}: {exc}"))
+            self._write_log(t("log.error", error=escape(f"{type(exc).__name__}: {exc}")))
             self.notify(t("notify.error", error=exc), severity="error")
             return
 
@@ -986,7 +987,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 )
                 path = write_report(report, target)
         except Exception as exc:  # noqa: BLE001 - der Lauf darf nie unbemerkt scheitern
-            self._write_log(f"[red]{type(exc).__name__}: {exc}[/red]")
+            self._write_log(t("log.error", error=escape(f"{type(exc).__name__}: {exc}")))
             self.notify(f"{type(exc).__name__}: {exc}", severity="error")
             return
 
@@ -1111,7 +1112,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self._write_log(t("log.export_saved", format=name, link=self.link_markup(path, path)))
             self.notify(t("notify.export_saved", format=name, path=path))
         except Exception as exc:
-            self._write_log(t("log.export_error", format=name, error=exc))
+            self._write_log(t("log.export_error", format=name, error=escape(str(exc))))
             self.notify(t("notify.export_error", error=exc), severity="error")
 
     def action_profiles(self) -> None:
@@ -1191,7 +1192,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         self._year_panel().show_message("")
         self._show_profile_name()
         self.query_one("#config-panel", ConfigPanel).refresh_display()
-        self._write_log(t("log.profile_switched", name=active_name(self._settings)))
+        self._write_log(t("log.profile_switched", name=escape(active_name(self._settings))))
         self._invalidate_boards()
         self.refresh_bindings()
         if not self._settings_complete():
@@ -1475,7 +1476,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             table_widget = self.query_one("#timesheet-table", TimesheetTable)
             self._show_entry_details(table_widget.current_entry())
         except Exception as exc:
-            self._write_log(t("log.details_error", error=exc))
+            self._write_log(t("log.details_error", error=escape(str(exc))))
 
     # --- Manuelle Zeiterfassung -------------------------------------
 
@@ -1555,7 +1556,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self.notify(t("notify.manual_save_error"), severity="error")
             return
 
-        self._write_log(message)
+        self._write_log(escape(message))
         self.notify(message)
         self._reload_after_manual_change()
 
@@ -1643,7 +1644,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             return
 
         message = t("log.manual_deleted", ticket=entry.ticket or entry.summary)
-        self._write_log(message)
+        self._write_log(escape(message))
         self.notify(message)
         self._reload_after_manual_change()
 
@@ -2188,7 +2189,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             # Abruf gescheitert ist - sonst sieht er aus wie ein Haenger.
             with contextlib.suppress(Exception):
                 self._year_panel().show_message(t("year.failed", error=exc))
-            self._write_log(t("log.error", error=exc))
+            self._write_log(t("log.error", error=escape(str(exc))))
             self.notify(t("notify.error", error=exc), severity="error")
 
     def action_toggle_anon(self) -> None:
@@ -2373,7 +2374,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         """Meldet einen gescheiterten Abruf - der naechste Blick versucht es erneut."""
         self._new_loaded = False
         self._new_panel().show_message(message)
-        self._write_log(f"[red]{message}[/red]")
+        self._write_log(f"[red]{escape(message)}[/red]")
         self.notify(message, severity="error")
 
     def _show_new_summary(self) -> None:
@@ -2645,7 +2646,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
     def _board_failed(self, widget: TicketBoardTable, message: str) -> None:
         """Meldet einen gescheiterten Abruf und gibt die Ansicht wieder frei."""
         widget.show_message(message)
-        self._write_log(f"[red]{message}[/red]")
+        self._write_log(f"[red]{escape(message)}[/red]")
         self.notify(message, severity="error")
         # Ein gescheiterter Abruf darf nicht als geladen gelten, sonst laesst
         # sich die Ansicht nur noch ueber die Taste wiederholen.

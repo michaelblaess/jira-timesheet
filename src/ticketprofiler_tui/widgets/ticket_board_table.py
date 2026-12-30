@@ -327,7 +327,7 @@ class TicketBoardTable(Vertical):
                 placeholder=t("board.filter.search"),
                 id=f"board-search-{self._mode}",
             )
-        yield Static("", classes="board-hint", id=f"board-hint-{self._mode}")
+        yield Static("", classes="board-hint", id=f"board-hint-{self._mode}", markup=False)
         table = ResizableDataTable(
             id=f"board-data-{self._mode}",
             cursor_type="row",

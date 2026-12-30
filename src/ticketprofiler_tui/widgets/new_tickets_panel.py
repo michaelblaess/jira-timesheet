@@ -168,7 +168,7 @@ class NewTicketsPanel(Vertical):
                 yield button
             yield Static("", classes="new-range", id="new-range")
             yield Static("", classes="new-count", id="new-count")
-        yield Static("", classes="new-hint", id="new-hint")
+        yield Static("", classes="new-hint", id="new-hint", markup=False)
         table = ResizableDataTable(id="new-data", cursor_type="row", zebra_stripes=False)
         # Klicks laufen ueber CellClicked
         table.click_selects = False

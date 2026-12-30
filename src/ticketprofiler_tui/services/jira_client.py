@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import httpx
+from rich.markup import escape
 
 from ticketprofiler_tui.i18n import t
 from ticketprofiler_tui.models.ticket_lifecycle import TicketLifecycleData
@@ -948,7 +949,7 @@ class JiraClient:
             if response.status_code != 200:
                 logger.warning("Worklog-Abruf fuer %s fehlgeschlagen", issue_key)
                 for line in self._describe_error(response, url):
-                    self._log(line)
+                    self._log(escape(line))
                 raise JiraClientError(t("jira.worklog_fetch_failed", issue=issue_key, status=response.status_code))
 
             data = response.json()
@@ -975,7 +976,7 @@ class JiraClient:
             return
 
         for line in self._describe_error(response, url):
-            self._log(line)
+            self._log(escape(line))
 
         if response.status_code == 401:
             raise JiraClientError(t("jira.login_failed"))
