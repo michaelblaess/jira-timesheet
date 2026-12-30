@@ -687,7 +687,7 @@
   "log.manual_added_many": "Manuelle Zeit für {count} Tage angelegt: {ticket}",
   "menu.manual_duplicate": "Manuelle Zeit duplizieren",
   "manual.until": "Bis (optional)",
-  "manual.until_ph": "TT.MM.JJJJ - gleiche Zeit an jedem Arbeitstag",
+  "manual.until_ph": "TT.MM.JJJJ - für mehrere Tage",
   "manual.date_ph": "TT.MM.JJJJ",
   "manual.err_until": "Das Bis-Datum muss lesbar sein, nach dem Datum liegen und höchstens {days} Tage umfassen.",
   "profiles.title": "Jira-Zugänge",

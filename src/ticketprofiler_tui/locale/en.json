@@ -687,7 +687,7 @@
   "log.manual_added_many": "Manual time recorded for {count} days: {ticket}",
   "menu.manual_duplicate": "Duplicate manual entry",
   "manual.until": "Until (optional)",
-  "manual.until_ph": "DD.MM.YYYY - same time on every working day",
+  "manual.until_ph": "DD.MM.YYYY - for several days",
   "manual.date_ph": "DD.MM.YYYY",
   "manual.err_until": "The end date must be readable, not before the start and at most {days} days later.",
   "profiles.title": "Jira accounts",
