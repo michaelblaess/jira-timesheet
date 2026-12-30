@@ -144,7 +144,7 @@ class MarkdownExporter:
             f"- **Gesamt:** {timesheet.total_hours:.2f} h",
         ]
         if target_hours > 0:
-            diff = timesheet.total_hours - target_hours
+            diff = timesheet.work_hours - target_hours
             vorzeichen = "+" if diff >= 0 else ""
             zeilen.append(f"- **Soll:** {target_hours:.0f} h  |  **Differenz:** {vorzeichen}{diff:.2f} h")
         zeilen.append("")

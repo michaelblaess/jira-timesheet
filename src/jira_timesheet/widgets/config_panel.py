@@ -111,6 +111,14 @@ class ConfigPanel(InfoHeader):
         self._date_to = prev_last
         self._after_month_change()
 
+    def current_month(self) -> None:
+        """Springt auf den laufenden Monat, sofern er nicht schon eingestellt ist."""
+        first, last = self._current_month()
+        if (self._date_from, self._date_to) == (first, last):
+            return
+        self._date_from, self._date_to = first, last
+        self._after_month_change()
+
     def next_month(self) -> None:
         """Wechselt zum nächsten Monat und postet ``MonthChanged``."""
         if self._date_to.month == 12:

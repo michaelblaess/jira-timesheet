@@ -1,5 +1,6 @@
 Screen {
     layout: vertical;
+    overflow: hidden;
 }
 
 ConfigPanel {
@@ -47,4 +48,27 @@ Footer FooterKey.-attention .footer-key--description {
     background: $accent;
     color: auto;
     text-style: bold;
+}
+
+/* Niedriges Terminal: Log und Abstaende weichen, damit Kopf, Reiter und
+   Kennzahlen im Bild bleiben. */
+.-low #log-panel, .-low #log-splitter {
+    display: none;
+}
+
+.-low ConfigPanel {
+    margin-bottom: 0;
+}
+
+.-low SummaryPanel {
+    margin-top: 0;
+}
+
+.-low #view-tabs, .-low TimesheetTable, .-low CalendarView {
+    min-height: 4;
+}
+
+/* Schmales Terminal: die Beschriftungen der Filter weichen. */
+.-narrow .board-filter-label, .-narrow .new-filter-label {
+    display: none;
 }

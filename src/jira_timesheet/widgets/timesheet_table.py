@@ -357,6 +357,11 @@ class TimesheetTable(Vertical):
         except Exception:
             return
 
+    def set_work_context(self, hours_per_day: float, jira_host: str) -> None:
+        """Uebernimmt Soll je Tag und Jira-Adresse, sichtbar ab dem naechsten Laden."""
+        self._hours_per_day = hours_per_day
+        self._jira_host = jira_host.rstrip("/")
+
     def set_manual_marking(self, enabled: bool, color: str) -> None:
         """Aendert die Markierung manueller Eintraege und zeichnet neu."""
         if enabled == self._mark_manual and color == self._manual_color:

@@ -101,6 +101,15 @@ def parse_ts(raw: str | None) -> dt.datetime | None:
         return None
 
 
+def _person(field_value: Any) -> str:
+    """Anzeigename eines Personenfelds, leer wenn niemand eingetragen ist.
+
+    ``adf.field_to_text`` liefert fuer ein leeres Feld einen Strich. Als Name
+    genommen, haette "-" das Ticket dann die ganze Zeit besessen.
+    """
+    return display_name(adf.field_to_text(field_value)) if field_value else ""
+
+
 def humanize(delta: dt.timedelta) -> str:
     """Formatiert eine Dauer als kurzen deutschen Lesertext."""
     seconds = int(delta.total_seconds())
@@ -315,8 +324,8 @@ def from_raw(
         created=created,
         updated=parse_ts(fields.get("updated")),
         current_status=adf.field_to_text(fields.get("status")),
-        reporter=display_name(adf.field_to_text(fields.get("reporter"))),
-        assignee=display_name(adf.field_to_text(fields.get("assignee"))),
+        reporter=_person(fields.get("reporter")),
+        assignee=_person(fields.get("assignee")),
         parent="",
     )
 

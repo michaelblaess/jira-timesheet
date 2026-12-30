@@ -85,7 +85,9 @@ class NewTicketsPanel(Vertical):
     }
 
     NewTicketsPanel Select {
-        width: 32;
+        width: 1fr;
+        min-width: 12;
+        max-width: 32;
     }
 
     NewTicketsPanel .new-window {
@@ -134,6 +136,7 @@ class NewTicketsPanel(Vertical):
         """
         super().__init__(**kwargs)
         self._members = list(members)
+        self._person_label: Callable[[str], str] = str
         self._window = window if window in WINDOWS else DEFAULT_WINDOW
         self._member = ALL_MEMBERS
         self._tickets: list[Ticket] | None = None
@@ -166,7 +169,10 @@ class NewTicketsPanel(Vertical):
             yield Static("", classes="new-range", id="new-range")
             yield Static("", classes="new-count", id="new-count")
         yield Static("", classes="new-hint", id="new-hint")
-        yield ResizableDataTable(id="new-data", cursor_type="row", zebra_stripes=False)
+        table = ResizableDataTable(id="new-data", cursor_type="row", zebra_stripes=False)
+        # Klicks laufen ueber CellClicked
+        table.click_selects = False
+        yield table
 
     def on_mount(self) -> None:
         """Legt die Spalten an."""
@@ -176,7 +182,12 @@ class NewTicketsPanel(Vertical):
         self._refresh()
 
     def _member_options(self) -> list[tuple[str, str]]:
-        return [(t("new.filter.all"), _ALL), *((name, name) for name in self._members)]
+        return [(t("new.filter.all"), _ALL), *((self._person_label(name), name) for name in self._members)]
+
+    def set_person_labels(self, label: Callable[[str], str]) -> None:
+        """Setzt die Beschriftung der Personen neu - im Screenshot-Modus ohne echte Namen."""
+        self._person_label = label
+        self.set_members(self._members)
 
     # --- Einstellungen von aussen ---------------------------------------
 

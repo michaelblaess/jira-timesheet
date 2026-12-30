@@ -7,6 +7,7 @@ dasselbe.
 
 from __future__ import annotations
 
+import math
 import re
 
 # "3h 30m", "3 h", "30m", "3h30" - Stunden- und Minutenanteil je optional.
@@ -17,6 +18,26 @@ _HOURS_MINUTES = re.compile(
 )
 # "3:30" - Doppelpunkt-Notation.
 _COLON = re.compile(r"^(?P<hours>\d+)\s*:\s*(?P<minutes>[0-5]?\d)$")
+
+
+def parse_number(text: str) -> float | None:
+    """Liest eine nicht negative Zahl, deutsch oder englisch geschrieben.
+
+    Args:
+        text:
+            Eingabe wie "85,50", "85.50" oder "1.650,5".
+
+    Returns:
+        Die Zahl, oder None bei leerer oder ungueltiger Eingabe.
+    """
+    raw = (text or "").strip()
+    if "," in raw:
+        raw = raw.replace(".", "").replace(",", ".")
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value >= 0 else None
 
 
 def parse_hours(text: str) -> float | None:
@@ -45,7 +66,8 @@ def parse_hours(text: str) -> float | None:
     except ValueError:
         pass
     else:
-        return value if value >= 0 else None
+        # float() nimmt auch "inf" und "nan" an
+        return value if math.isfinite(value) and value >= 0 else None
 
     match = _HOURS_MINUTES.match(raw)
     if match is None:

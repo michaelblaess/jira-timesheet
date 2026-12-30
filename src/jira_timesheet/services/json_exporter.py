@@ -127,10 +127,12 @@ class JsonExporter:
             },
             "summen": {
                 "gesamt_stunden": round(timesheet.total_hours, 2),
+                # Ohne Buchungsarten wie Rufbereitschaft - nur sie zaehlt gegen das Soll.
+                "arbeit_stunden": round(timesheet.work_hours, 2),
                 "arbeitstage": timesheet.working_days,
                 "durchschnitt_stunden": round(timesheet.average_hours, 2),
                 "soll_stunden": round(target_hours, 2),
-                "differenz_stunden": round(timesheet.total_hours - target_hours, 2) if target_hours > 0 else None,
+                "differenz_stunden": round(timesheet.work_hours - target_hours, 2) if target_hours > 0 else None,
                 "stunden_pro_tag": self._hours_per_day,
             },
             "jira_host": self._jira_host,

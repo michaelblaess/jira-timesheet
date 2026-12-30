@@ -57,10 +57,11 @@ class ConfirmScreen(ModalScreen[bool]):
         Binding("escape", "cancel", "Esc"),
     ]
 
-    def __init__(self, message: str, title: str = "") -> None:
+    def __init__(self, message: str, title: str = "", ok_label: str = "") -> None:
         super().__init__()
         self._message = message
         self._title = title or t("confirm.title")
+        self._ok_label = ok_label or t("common.btn_delete")
 
     def compose(self) -> ComposeResult:
         """Baut Titel, Meldung und die beiden Buttons."""
@@ -68,7 +69,7 @@ class ConfirmScreen(ModalScreen[bool]):
             yield Static(self._title, id="confirm-title")
             yield Static(self._message, id="confirm-message")
             with Horizontal(id="confirm-buttons"):
-                yield Button(t("common.btn_delete"), variant="error", id="confirm-ok")
+                yield Button(self._ok_label, variant="error", id="confirm-ok")
                 yield Button(t("common.btn_cancel_plain"), variant="default", id="confirm-cancel")
 
     def on_mount(self) -> None:

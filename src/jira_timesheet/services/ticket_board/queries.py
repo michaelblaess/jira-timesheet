@@ -27,10 +27,7 @@ from collections.abc import Sequence
 
 # Felder, die beide Ansichten brauchen. issuelinks nur fuer die
 # Blockiert-Erkennung, die client-seitig laeuft.
-FIELDS = (
-    "summary,status,priority,issuetype,assignee,reporter,"
-    "created,updated,statuscategorychangedate,issuelinks"
-)
+FIELDS = "summary,status,priority,issuetype,assignee,reporter,created,updated,statuscategorychangedate,issuelinks"
 
 # Felder fuer die Auswertung - schlanker, weil nur Zeitpunkte gebraucht werden.
 # "updated" gehoert dazu: ohne das Feld bleibt die Altersverteilung der
@@ -106,10 +103,7 @@ def assigned_jql(account_ids: Sequence[str] = ()) -> str:
     Returns:
         Der JQL-Ausdruck.
     """
-    return (
-        f"{assignee_clause(account_ids)} AND statusCategory != Done "
-        "ORDER BY updated ASC"
-    )
+    return f"{assignee_clause(account_ids)} AND statusCategory != Done ORDER BY updated ASC"
 
 
 def closing_jql(statuses: tuple[str, ...], account_ids: Sequence[str] = ()) -> str:
@@ -133,10 +127,7 @@ def closing_jql(statuses: tuple[str, ...], account_ids: Sequence[str] = ()) -> s
     names = ", ".join(f'"{s}"' for s in statuses if '"' not in s)
     if not names:
         return ""
-    return (
-        f"{assignee_clause(account_ids)} AND status IN ({names}) "
-        "ORDER BY updated ASC"
-    )
+    return f"{assignee_clause(account_ids)} AND status IN ({names}) ORDER BY updated ASC"
 
 
 def relevant_jql(account_id: str, window_days: int = 0) -> str:
@@ -166,7 +157,8 @@ def relevant_jql(account_id: str, window_days: int = 0) -> str:
     )
     parts = [
         "(" + " OR ".join(sources) + ")",
-        "assignee != currentUser()",
+        # "!=" allein laesst Tickets ohne Bearbeiter weg, JQL vergleicht leere Felder nicht
+        "(assignee != currentUser() OR assignee IS EMPTY)",
         "statusCategory != Done",
     ]
     if window_days > 0:

@@ -10,9 +10,10 @@ Der Modus wird ueber das Flag ``legacy`` gewaehlt.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -27,6 +28,14 @@ logger = logging.getLogger(__name__)
 
 # Nach je so vielen abgearbeiteten Vorgaengen eine Fortschrittszeile ins Log.
 _PROGRESS_EVERY = 10
+
+# Antworten, die nur "gerade nicht" bedeuten: Ratenbegrenzung und kurze
+# Aussetzer des Servers. Alles andere wird sofort gemeldet.
+_RETRY_STATUS = frozenset({429, 502, 503, 504})
+_RETRY_ATTEMPTS = 4
+# Laenger als so viele Sekunden wird nie am Stueck gewartet, auch wenn Jira
+# mehr verlangt - dann lieber eine Fehlermeldung als ein stehendes Fenster.
+_RETRY_MAX_WAIT = 30.0
 
 
 class JiraClientError(Exception):
@@ -226,7 +235,7 @@ class JiraClient:
             auth=None if self._legacy else (self._email, self._token),
             proxy=self._proxy or None,
         ) as client:
-            response = await client.get(base, headers=self._headers())
+            response = await self._get(client, base, headers=self._headers())
             self._check_response(response, base)
             issue: dict[str, Any] = response.json()
 
@@ -235,7 +244,7 @@ class JiraClient:
             while True:
                 url = f"{base}/changelog"
                 params = {"startAt": start, "maxResults": 100}
-                response = await client.get(url, params=params, headers=self._headers())
+                response = await self._get(client, url, params=params, headers=self._headers())
                 self._check_response(response, url)
                 page = response.json()
                 values: list[dict[str, Any]] = page.get("values", [])
@@ -245,10 +254,16 @@ class JiraClient:
                 start += len(values)
 
             url = f"{base}/comment"
-            params = {"maxResults": 200}
-            response = await client.get(url, params=params, headers=self._headers())
-            self._check_response(response, url)
-            comments: list[dict[str, Any]] = response.json().get("comments", [])
+            comments: list[dict[str, Any]] = []
+            while True:
+                params = {"startAt": len(comments), "maxResults": 100}
+                response = await self._get(client, url, params=params, headers=self._headers())
+                self._check_response(response, url)
+                page = response.json()
+                found: list[dict[str, Any]] = page.get("comments", [])
+                comments += found
+                if not found or len(comments) >= int(page.get("total", 0) or 0):
+                    break
 
         self._log(f"{key}: {len(changelog)} Änderungen, {len(comments)} Kommentare gelesen")
         return TicketLifecycleData(issue=issue, changelog=changelog, comments=comments)
@@ -269,15 +284,6 @@ class JiraClient:
         if not keys:
             return {}
 
-        version = "2" if self._legacy else "3"
-        jql = "key in (" + ",".join(sorted(set(keys))) + ")"
-        url = f"{self._host}/rest/api/{version}/search/jql"
-        params: dict[str, str | int] = {
-            "jql": jql,
-            "fields": "summary",
-            "maxResults": len(set(keys)),
-        }
-
         titles: dict[str, str] = {}
         try:
             async with httpx.AsyncClient(
@@ -287,16 +293,48 @@ class JiraClient:
                 auth=None if self._legacy else (self._email, self._token),
                 proxy=self._proxy or None,
             ) as client:
-                response = await client.get(url, params=params, headers=self._headers())
-                self._check_response(response, url)
-                for issue in response.json().get("issues", []):
-                    key = str(issue.get("key", ""))
-                    summary = str((issue.get("fields") or {}).get("summary", ""))
-                    if key and summary:
-                        titles[key] = summary
-        except Exception:  # noqa: BLE001 - Titel sind Beiwerk, kein Grund zum Abbruch
-            return titles
+                await self._collect_summaries(client, sorted(set(keys)), titles)
+        except (httpx.HTTPError, ValueError) as exc:
+            # Titel sind Beiwerk, kein Grund zum Abbruch
+            logger.warning("Titel der erwaehnten Tickets nicht abrufbar: %s", exc)
         return titles
+
+    async def _collect_summaries(self, client: httpx.AsyncClient, keys: list[str], titles: dict[str, str]) -> None:
+        """Traegt die Titel einer Schluesselliste ein und halbiert sie bei HTTP 400.
+
+        Ein einziger unbekannter Schluessel laesst Jira die ganze Suche
+        ablehnen. Im Fliesstext stehen aber auch Dinge wie "UTF-8", die nur wie
+        ein Ticket aussehen. Halbieren findet die guten heraus.
+
+        Args:
+            client:
+                Der HTTP-Client.
+            keys:
+                Die Ticketschluessel.
+            titles:
+                Wird ergaenzt, Schluessel auf Titel.
+        """
+        version, path = ("2", "search") if self._legacy else ("3", "search/jql")
+        url = f"{self._host}/rest/api/{version}/{path}"
+        params: dict[str, str | int] = {
+            "jql": "key in (" + ",".join(f'"{key}"' for key in keys) + ")",
+            "fields": "summary",
+            "maxResults": len(keys),
+        }
+        response = await self._get(client, url, params=params, headers=self._headers())
+        if response.status_code == 400 and len(keys) > 1:
+            middle = len(keys) // 2
+            await self._collect_summaries(client, keys[:middle], titles)
+            await self._collect_summaries(client, keys[middle:], titles)
+            return
+        if response.status_code != 200:
+            logger.warning("Titel von %d Tickets: HTTP %s", len(keys), response.status_code)
+            return
+        for issue in response.json().get("issues", []):
+            key = str(issue.get("key", ""))
+            summary = str((issue.get("fields") or {}).get("summary", ""))
+            if key and summary:
+                titles[key] = summary
 
     async def detect_budget_field(self, keyword: str = "budget") -> list[tuple[str, str]]:
         """Sucht Cloud-Custom-Fields, deren Name das Keyword enthaelt.
@@ -322,7 +360,7 @@ class JiraClient:
             auth=(self._email, self._token),
             proxy=self._proxy or None,
         ) as client:
-            response = await client.get(url, headers=self._headers())
+            response = await self._get(client, url, headers=self._headers())
             self._check_response(response, url)
             fields = response.json()
 
@@ -422,7 +460,7 @@ class JiraClient:
             for key in keys:
                 url = f"{self._host}/rest/api/{api}/issue/{key}/worklog"
                 try:
-                    response = await client.get(url, headers=self._headers(), params={"maxResults": 1000})
+                    response = await self._get(client, url, headers=self._headers(), params={"maxResults": 1000})
                 except httpx.HTTPError as exc:
                     logger.warning("Worklogs von %s nicht abrufbar: %s", key, exc)
                     continue
@@ -464,7 +502,8 @@ class JiraClient:
             proxy=self._proxy or None,
         ) as client:
             try:
-                response = await client.get(
+                response = await self._get(
+                    client,
                     url,
                     headers=self._headers(),
                     params={"query": query.strip(), "maxResults": 20},
@@ -555,7 +594,8 @@ class JiraClient:
         version = "2" if self._legacy else "3"
         pfad = "search" if self._legacy else "search/jql"
         url = f"{self._host}/rest/api/{version}/{pfad}"
-        response = await client.get(
+        response = await self._get(
+            client,
             url,
             params={"jql": jql, "fields": fields, "maxResults": limit},
             headers=self._headers(),
@@ -563,6 +603,50 @@ class JiraClient:
         self._check_response(response, url)
         issues: list[dict[str, Any]] = response.json().get("issues", [])
         return issues
+
+    async def _get(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        params: Mapping[str, str | int] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
+        """GET mit Wiederholung bei Ratenbegrenzung und kurzen Aussetzern.
+
+        Args:
+            client:
+                Der HTTP-Client.
+            url:
+                Die Adresse.
+            params:
+                Abfrageparameter.
+            headers:
+                Kopfzeilen, ohne Angabe die ueblichen.
+
+        Returns:
+            Die letzte Antwort. Auch nach dem letzten Versuch wird sie
+            zurueckgegeben und nicht geworfen - die Bewertung macht der Aufrufer.
+        """
+        for attempt in range(1, _RETRY_ATTEMPTS + 1):
+            response = await client.get(url, params=params, headers=headers or self._headers())
+            if response.status_code not in _RETRY_STATUS or attempt == _RETRY_ATTEMPTS:
+                return response
+            wait = self._retry_wait(response, attempt)
+            if wait is None:
+                return response
+            self._log(t("jira.retry", status=response.status_code, seconds=f"{wait:.0f}"))
+            await asyncio.sleep(wait)
+        raise AssertionError("unerreichbar")
+
+    @staticmethod
+    def _retry_wait(response: httpx.Response, attempt: int) -> float | None:
+        """Wartezeit vor dem naechsten Versuch, None wenn Jira zu lange verlangt."""
+        raw = response.headers.get("Retry-After", "")
+        try:
+            wait = float(raw)
+        except ValueError:
+            wait = float(2 ** (attempt - 1))
+        return wait if 0 <= wait <= _RETRY_MAX_WAIT else None
 
     async def _fetch_account_id(self, client: httpx.AsyncClient) -> str:
         """Ermittelt die accountId des angemeldeten Benutzers (Cloud-Modus).
@@ -572,13 +656,16 @@ class JiraClient:
                 Der HTTP-Client mit konfigurierter Basic-Auth.
 
         Returns:
-            Die accountId als String (oder leer, falls nicht ermittelbar).
+            Die accountId als String.
         """
         url = f"{self._host}/rest/api/3/myself"
-        response = await client.get(url, headers=self._headers())
+        response = await self._get(client, url, headers=self._headers())
         self._check_response(response, url)
         data = response.json()
         account_id: str = data.get("accountId", "")
+        if not account_id:
+            # Ohne Kennung liessen sich eigene und fremde Buchungen nicht trennen.
+            raise JiraClientError(t("jira.no_account_id"))
         return account_id
 
     async def _search_issues(
@@ -590,7 +677,7 @@ class JiraClient:
         """Fuehrt die JQL-Suche aus und gibt alle Issues zurueck.
 
         Cloud nutzt /search/jql mit nextPageToken-Pagination, Legacy den
-        klassischen /search-Endpoint mit einer maxResults-Seite.
+        klassischen /search-Endpoint mit startAt-Pagination.
 
         Args:
             client:
@@ -635,17 +722,17 @@ class JiraClient:
             if next_token:
                 params["nextPageToken"] = next_token
 
-            response = await client.get(url, params=params, headers=self._headers())
+            response = await self._get(client, url, params=params, headers=self._headers())
             self._check_response(response, url)
 
             data = response.json()
             page: list[dict[str, Any]] = data.get("issues", [])
             issues.extend(page)
 
-            if data.get("isLast", True):
-                break
+            # Der Token entscheidet, nicht isLast: fehlt das Feld, waere sonst
+            # nach der ersten Seite Schluss.
             next_token = data.get("nextPageToken")
-            if not next_token:
+            if not next_token or data.get("isLast", False):
                 break
 
         return issues
@@ -667,17 +754,24 @@ class JiraClient:
                 Komma-separierte Feldliste.
 
         Returns:
-            Liste der gefundenen Issues (eine Seite, maxResults=200).
+            Liste aller Issues ueber alle Seiten hinweg.
         """
         url = f"{self._host}/rest/api/2/search"
-        params: dict[str, str | int] = {"jql": jql, "fields": fields, "maxResults": 200}
-
-        response = await client.get(url, params=params, headers=self._headers())
-        self._check_response(response, url)
-
-        data = response.json()
-        issues: list[dict[str, Any]] = data.get("issues", [])
-        return issues
+        issues: list[dict[str, Any]] = []
+        while True:
+            params: dict[str, str | int] = {
+                "jql": jql,
+                "fields": fields,
+                "maxResults": 200,
+                "startAt": len(issues),
+            }
+            response = await self._get(client, url, params=params, headers=self._headers())
+            self._check_response(response, url)
+            data = response.json()
+            page: list[dict[str, Any]] = data.get("issues", [])
+            issues.extend(page)
+            if not page or len(issues) >= int(data.get("total", 0) or 0):
+                return issues
 
     async def _extract_worklogs(
         self,
@@ -805,10 +899,9 @@ class JiraClient:
         """
         if self._legacy:
             return bool(author.get("name", "") == self._email)
-        # Cloud: ueber accountId matchen (zuverlaessig, DSGVO-konform).
-        if not self._account_id:
-            return True
-        return bool(author.get("accountId", "") == self._account_id)
+        # Cloud: ueber accountId matchen (zuverlaessig, DSGVO-konform). Ohne
+        # eigene Kennung gehoert nichts mir, sonst zaehlten fremde Stunden mit.
+        return bool(self._account_id) and author.get("accountId", "") == self._account_id
 
     @staticmethod
     def _author_display(author: dict[str, Any]) -> str:
@@ -838,22 +931,31 @@ class JiraClient:
                 Der Issue-Key (z.B. ABC-123).
 
         Returns:
-            Liste der Worklog-Dicts (leer bei Fehler).
+            Liste der Worklog-Dicts.
+
+        Raises:
+            JiraClientError:
+                Wenn der Abruf scheitert. Frueher kam hier eine leere Liste
+                zurueck: der Monat stand dann mit zu wenig Stunden da, und der
+                Abgleich mit dem Cache hielt die fehlenden fuer geloescht.
         """
         api = "2" if self._legacy else "3"
         url = f"{self._host}/rest/api/{api}/issue/{issue_key}/worklog"
-        response = await client.get(url, headers=self._headers())
+        worklogs: list[dict[str, Any]] = []
+        while True:
+            params = {"startAt": len(worklogs), "maxResults": 1000}
+            response = await self._get(client, url, params=params, headers=self._headers())
+            if response.status_code != 200:
+                logger.warning("Worklog-Abruf fuer %s fehlgeschlagen", issue_key)
+                for line in self._describe_error(response, url):
+                    self._log(line)
+                raise JiraClientError(t("jira.worklog_fetch_failed", issue=issue_key, status=response.status_code))
 
-        if response.status_code != 200:
-            logger.warning("Worklog-Abruf fuer %s fehlgeschlagen", issue_key)
-            self._log(t("jira.worklog_fetch_failed", issue=issue_key))
-            for line in self._describe_error(response, url):
-                self._log(line)
-            return []
-
-        data = response.json()
-        worklogs: list[dict[str, Any]] = data.get("worklogs", [])
-        return worklogs
+            data = response.json()
+            page: list[dict[str, Any]] = data.get("worklogs", [])
+            worklogs.extend(page)
+            if not page or len(worklogs) >= int(data.get("total", 0) or 0):
+                return worklogs
 
     def _check_response(self, response: httpx.Response, url: str) -> None:
         """Prueft die Antwort und wirft bei Nicht-200 einen JiraClientError.
@@ -988,7 +1090,7 @@ class JiraClient:
             auth=None if self._legacy else (self._email, self._token),
             proxy=self._proxy or None,
         ) as client:
-            response = await client.get(url, params={"fields": "key"}, headers=self._headers())
+            response = await self._get(client, url, params={"fields": "key"}, headers=self._headers())
         if response.status_code == 200:
             return True
         if response.status_code == 404:

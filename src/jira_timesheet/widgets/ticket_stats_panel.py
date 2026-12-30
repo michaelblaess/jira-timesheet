@@ -135,6 +135,12 @@ class TicketStatsPanel(Vertical):
         self._write_head(self.head_text(stats))
         self._draw(stats)
 
+    def reset(self) -> None:
+        """Verwirft die Zahlen und fordert neue an, wenn der Bereich offen ist."""
+        self.set_statistics(None)
+        if any(not section.collapsed for section in self.query(Collapsible)):
+            self.post_message(self.Requested())
+
     def show_message(self, message: str) -> None:
         """Zeigt einen Zwischenstand statt der Diagramme."""
         self._stats = None

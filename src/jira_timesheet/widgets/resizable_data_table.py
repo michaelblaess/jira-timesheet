@@ -77,6 +77,9 @@ class ResizableDataTable(DataTable[Any]):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        # Ob ein Klick auf die markierte Zeile als Auswahl gilt, und ob gerade geklickt wird.
+        self.click_selects = True
+        self._from_click = False
         # Index der Spalte, die gerade gezogen wird (None = kein Drag).
         self._resize_index: int | None = None
         self._resize_start_x: int = 0
@@ -165,6 +168,21 @@ class ResizableDataTable(DataTable[Any]):
         event.stop()
         event.prevent_default()
 
+    def _post_selected_message(self) -> None:
+        """Meldet eine Auswahl. Ein Mausklick zaehlt nur, wenn die Tabelle das will.
+
+        Wer schon auf ``CellClicked`` reagiert, bekaeme beim Klick auf die
+        markierte Zeile sonst beides: zwei Browser-Reiter fuer ein Ticket.
+        """
+        if self._from_click and not self.click_selects:
+            return
+        super()._post_selected_message()  # type: ignore[no-untyped-call]
+
+    def action_select_cursor(self) -> None:
+        """Enter: immer eine Auswahl, nie ein Klick."""
+        self._from_click = False
+        super().action_select_cursor()
+
     def _resize_column(self) -> Any:
         """Spalte des laufenden Drags, oder None wenn keiner aktiv/gueltig ist.
 
@@ -221,6 +239,7 @@ class ResizableDataTable(DataTable[Any]):
         Sortierung umschalten. Ein Doppelklick auf die Trennlinie setzt die
         Spalte auf Auto-Breite.
         """
+        self._from_click = True
         if event.button == 1:
             # Der Linksklick wird nur GEMELDET, nicht abgefangen: die Tabelle
             # setzt danach ihren Zeilenzeiger wie gewohnt. Eine eigene

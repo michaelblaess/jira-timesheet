@@ -413,6 +413,11 @@ class CalendarView(VerticalScroll):
             timesheet, missing_days, holidays = self._last_load
             self.load_timesheet(timesheet, missing_days=missing_days, holidays=holidays)
 
+    def set_work_context(self, hours_per_day: float, jira_host: str) -> None:
+        """Uebernimmt Soll je Tag und Jira-Adresse, sichtbar ab dem naechsten Laden."""
+        self._hours_per_day = hours_per_day
+        self._jira_host = jira_host.rstrip("/")
+
     def set_booking_forecast(self, plan: dict[date, tuple[BookingCategory, float]]) -> None:
         """Hinterlegt die Zusatzplanung einer Buchungsart, ohne neu zu zeichnen.
 

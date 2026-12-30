@@ -10,7 +10,7 @@ from textual import on, work
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widget import Widget
-from textual.widgets import Button, Checkbox, Input, Label, Select, Static, TabPane
+from textual.widgets import Button, Checkbox, Input, Label, Select, Static, TabbedContent, TabPane
 from textual_widgets import BaseSettingsScreen
 from textual_widgets.keymap import KeymapStyle
 
@@ -31,6 +31,7 @@ from jira_timesheet.models.settings import (
     normalize_color,
 )
 from jira_timesheet.services.cache_service import CACHE_DIR
+from jira_timesheet.services.duration import parse_number
 from jira_timesheet.services.holiday_service import FEDERAL_STATES
 from jira_timesheet.services.jira_client import JiraClient, JiraClientError
 from jira_timesheet.services.manual_entry_service import DB_FILE
@@ -102,6 +103,15 @@ def _category_key(label: str, taken: set[str]) -> str:
         key = f"{base}-{number}"
         number += 1
     return key
+
+
+# Zahlenfelder: Einstellung, Widget-Id, Wert bei leerem Feld (None = unveraendert).
+_NUMBER_FIELDS: tuple[tuple[str, str, float | None], ...] = (
+    ("hours_per_day", "set-hours-per-day", None),
+    ("max_yearly_hours", "set-max-yearly", None),
+    ("hourly_rate", "set-hourly-rate", 0.0),
+    ("vat_rate", "set-vat-rate", 19.0),
+)
 
 
 class SettingsScreen(BaseSettingsScreen):
@@ -770,6 +780,19 @@ class SettingsScreen(BaseSettingsScreen):
                 paths.append((t(key), datei))
         return paths
 
+    def action_save(self) -> None:
+        """Speichert erst, wenn alle Zahlenfelder lesbar sind."""
+        for _, widget_id, _ in _NUMBER_FIELDS:
+            field = self.query_one(f"#{widget_id}", Input)
+            if field.value.strip() and parse_number(field.value) is None:
+                self.app.notify(t("settings.bad_number", value=field.value), severity="error")
+                for pane in field.ancestors_with_self:
+                    if isinstance(pane, TabPane) and pane.id:
+                        self.query_one(TabbedContent).active = pane.id
+                field.focus()
+                return
+        super().action_save()
+
     def collect_app_settings(self, settings: dict[str, object]) -> None:
         """Liest die Widget-Werte ins Ergebnis-Dict."""
         settings["jira_host"] = self.query_one("#set-host", Input).value.strip()
@@ -804,17 +827,13 @@ class SettingsScreen(BaseSettingsScreen):
         settings["client_key"] = self.query_one("#set-client-key", Input).value.strip()
         settings["client_key_password"] = self.query_one("#set-client-key-password", Input).value
 
-        with contextlib.suppress(ValueError):
-            settings["hours_per_day"] = float(self.query_one("#set-hours-per-day", Input).value.strip())
-        with contextlib.suppress(ValueError):
-            settings["max_yearly_hours"] = float(self.query_one("#set-max-yearly", Input).value.strip())
-
-        rate_str = self.query_one("#set-hourly-rate", Input).value.strip()
-        settings["hourly_rate"] = float(rate_str) if self._is_float(rate_str) else 0.0
-
-        # MwSt-Satz in Prozent; Komma als Dezimaltrenner tolerieren (de-DE).
-        vat_str = self.query_one("#set-vat-rate", Input).value.strip().replace(",", ".")
-        settings["vat_rate"] = float(vat_str) if self._is_float(vat_str) else 19.0
+        # Ungueltiges hat action_save schon abgelehnt, None heisst hier: leer.
+        for key, widget_id, empty in _NUMBER_FIELDS:
+            number = parse_number(self.query_one(f"#{widget_id}", Input).value)
+            if number is not None:
+                settings[key] = number
+            elif empty is not None:
+                settings[key] = empty
 
         year_str = self.query_one("#set-year", Input).value.strip()
         settings["year"] = int(year_str) if year_str.isdigit() else 0
@@ -874,8 +893,8 @@ class SettingsScreen(BaseSettingsScreen):
             ("board_threshold_closing", "set-board-threshold-closing", 0.0),
         ):
             # Komma als Dezimaltrenner tolerieren - deutsche Eingabe.
-            wert = self.query_one(f"#{widget_id}", Input).value.strip().replace(",", ".")
-            settings[key] = float(wert) if self._is_float(wert) else arbeitstage
+            wert = parse_number(self.query_one(f"#{widget_id}", Input).value)
+            settings[key] = arbeitstage if wert is None else wert
 
     def _split_list(self, widget_id: str) -> list[str]:
         """Zerlegt eine kommagetrennte Eingabe; Duplikate und Leeres fliegen raus."""
@@ -921,14 +940,3 @@ class SettingsScreen(BaseSettingsScreen):
                 label = self.query_one(f"#set-col-label-{index}", Input).value.strip() or definition.label
             columns.append(ExportColumn(key=definition.key, label=label, enabled=enabled, visible=visible).to_dict())
         return columns
-
-    @staticmethod
-    def _is_float(value: str) -> bool:
-        """Prueft, ob ein String als float parsbar ist."""
-        if not value:
-            return False
-        try:
-            float(value)
-        except ValueError:
-            return False
-        return True

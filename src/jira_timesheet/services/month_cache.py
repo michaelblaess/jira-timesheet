@@ -141,7 +141,9 @@ async def reconcile(
             rescued.append(rescue)
         # Ein leerer Abruf ueberschreibt keinen vorhandenen Cache.
         if merged:
-            _backup(year, month, email)
+            # Unveraendert: die Sicherung bleibt der letzte abweichende Stand.
+            if merged != cached:
+                _backup(year, month, email)
             CacheService.save(year, month, email, merged)
 
     entries.sort(key=lambda e: (e.date, e.ticket))
@@ -155,7 +157,8 @@ def _backup(year: int, month: int, email: str) -> None:
     Sicherung je Monat, die vorige wird ersetzt.
     """
     pfad = CacheService._cache_path(year, month, email)
-    if pfad.is_file():
+    # Eine beschaedigte Datei darf die letzte gute Sicherung nicht ersetzen.
+    if CacheService._read_file(pfad) is not None:
         # Eine fehlende Sicherung darf den Abruf nicht aufhalten.
         with contextlib.suppress(OSError):
             shutil.copy2(pfad, pfad.with_suffix(".json.bak"))

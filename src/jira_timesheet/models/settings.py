@@ -5,9 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shutil
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
+from jira_timesheet.models.atomic_file import write_text_atomic
 from jira_timesheet.models.booking_category import (
     BookingCategory,
     default_categories,
@@ -277,7 +281,8 @@ class Settings:
             raw = Settings.SETTINGS_FILE.read_text(encoding="utf-8")
             data = json.loads(raw)
             if not isinstance(data, dict):
-                return Settings()
+                raise ValueError("kein JSON-Objekt")
+            data = Settings._drop_wrong_types(data)
             settings = Settings(
                 theme=data.get("theme", "textual-dark"),
                 language=data.get("language", "de"),
@@ -336,6 +341,7 @@ class Settings:
             )
         except Exception as exc:
             logger.warning("Settings konnten nicht geladen werden: %s", exc)
+            Settings._keep_broken_file()
             return Settings()
 
         # Legacy-Theme-Slug migrieren
@@ -344,6 +350,52 @@ class Settings:
             settings.save()
 
         return settings
+
+    @staticmethod
+    def _drop_wrong_types(data: dict[str, Any]) -> dict[str, Any]:
+        """Wirft Felder mit unpassendem Typ weg, damit der Rest erhalten bleibt.
+
+        Ein einziges verdorbenes Feld hat frueher alle Einstellungen auf die
+        Vorgabe gesetzt, und das naechste Speichern hat Host und Token dann
+        endgueltig ueberschrieben.
+
+        Args:
+            data:
+                Der Inhalt der Datei.
+
+        Returns:
+            Die Felder, deren Typ zur Vorgabe passt. Zahlen duerfen auch als
+            Text dastehen und werden umgerechnet.
+        """
+        result: dict[str, Any] = {}
+        defaults = Settings().to_dict()
+        for name, value in data.items():
+            default = defaults.get(name)
+            if default is None or isinstance(value, type(default)):
+                result[name] = value
+                continue
+            if isinstance(default, bool) and isinstance(value, int):
+                result[name] = bool(value)
+                continue
+            if isinstance(default, int | float) and isinstance(value, int | float | str):
+                try:
+                    number = float(value)
+                    result[name] = int(number) if isinstance(default, int) else number
+                    continue
+                except (ValueError, OverflowError):
+                    pass
+            logger.warning("Einstellung %s hat einen unbrauchbaren Wert, es gilt die Vorgabe", name)
+        return result
+
+    @staticmethod
+    def _keep_broken_file() -> None:
+        """Legt eine unlesbare Einstellungsdatei beiseite, bevor sie ueberschrieben wird."""
+        source = Settings.SETTINGS_FILE
+        target = source.with_name(f"settings-defekt-{datetime.now():%Y%m%d-%H%M%S}.json")
+        try:
+            shutil.copy2(source, target)
+        except OSError as exc:
+            logger.warning("Defekte Settings konnten nicht gesichert werden: %s", exc)
 
     @staticmethod
     def _parse_customers(raw: object) -> list[str]:
@@ -469,9 +521,6 @@ class Settings:
             Settings.SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
             # Token und Stunden gehen andere Benutzer des Rechners nichts an (wirkt auf Linux und macOS)
             Settings.SETTINGS_DIR.chmod(0o700)
-            Settings.SETTINGS_FILE.write_text(
-                json.dumps(self.to_dict(), indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            write_text_atomic(Settings.SETTINGS_FILE, json.dumps(self.to_dict(), indent=2, ensure_ascii=False))
         except Exception as exc:
             logger.warning("Settings konnten nicht gespeichert werden: %s", exc)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import dataclasses
 import re
 import time
@@ -92,6 +93,9 @@ except ImportError:
     THEME_DISPLAY_NAMES: dict[str, str] = {}  # type: ignore[no-redef]
 
 # Projekt-Repository (im About-Dialog verlinkt).
+# Ticketnummern im Log, fuer die Zensur im Screenshot-Modus.
+_TICKET_KEY = re.compile(r"\b[A-Z][A-Z0-9_]+-\d+\b")
+
 _REPO_URL = "https://github.com/michaelblaess/jira-timesheet"
 
 # Wartezeit nach einem Monatswechsel, bevor abgerufen wird. Blaettert der
@@ -139,6 +143,10 @@ def visible_missing_days(missing_days: list[tuple[date, str]], today: date) -> l
 class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
     """TUI fuer Jira Stundenzettel."""
 
+    # Auf niedrigen Terminals weicht das Log, sonst schiebt es Kopf und Reiter
+    # aus dem Bild.
+    VERTICAL_BREAKPOINTS = [(0, "-low"), (34, "-tall")]  # noqa: RUF012
+    HORIZONTAL_BREAKPOINTS = [(0, "-narrow"), (110, "-wide")]  # noqa: RUF012
     CSS_PATH = "app.tcss"
     TITLE = f"Jira Timesheet v{__version__} ({__year__})"
 
@@ -160,6 +168,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self._discarded_theme = self._settings.theme
 
         # Zustimmung zum Haftungshinweis liegt neben den Einstellungen.
+        self._disclaimer_pending = False
         self._disclaimer = DisclaimerStore(Settings.SETTINGS_DIR / "disclaimer.json")
 
         # CrashGuard: lokalisierter Fehler-Dialog statt Total-Absturz.
@@ -167,6 +176,11 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
 
         self._timesheet: Timesheet | None = None
         self._missing_days: list[tuple[date, str]] = []
+        self._holidays: set[date] = set()
+        # Die zuletzt geholten Jira-Buchungen samt Herkunft. Damit braucht eine
+        # manuelle Zeit im laufenden Monat keinen neuen Abruf - der Monat liegt
+        # nie im Cache, und offline waere der Eintrag sonst nicht zu sehen.
+        self._fetched: tuple[tuple[object, ...], list[WorklogEntry]] | None = None
         self._generating = False
         # Laufzaehler je Abruf - siehe _generate(). Trennt den juengsten Lauf
         # von abgebrochenen Vorgaengern.
@@ -210,6 +224,10 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         # Fuer welches Jahr die Jahresansicht geladen ist. None heisst: noch
         # nichts geladen (oder verworfen), der naechste Blick holt es.
         self._year_loaded_for: int | None = None
+        # Laufender Jahres-Abruf und Fassung: wird das Jahr waehrenddessen
+        # verworfen, darf der alte Lauf es nicht als geladen vermerken.
+        self._year_loading_for: int | None = None
+        self._year_version = 0
         # Ticket der Zeile, auf der das Kontextmenue der Ansicht steht.
         self._menu_ticket: BoardTicket | None = None
         # Personen des zuletzt geoeffneten Kontextmenues, als (Name, accountId).
@@ -225,6 +243,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         self._forecast_plan: ForecastPlan | None = None
         # Letzte Planung als Vorbelegung, wenn sie per Taste ausgeschaltet wurde.
         self._forecast_last: ForecastPlan | None = None
+        # Stand der Einstellungen beim Oeffnen des Dialogs.
+        self._settings_snapshot: dict[str, object] = {}
 
         # Beanstandungen aus der Tastenbelegung. Sie gehoeren ins Log, nicht in
         # einen Dialog - sie betreffen die Einstellungsdatei, nicht den Vorgang.
@@ -438,15 +458,23 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         #   kennt. Beim Start steht der zuletzt benutzte Zeitraum - der liegt
         #   ueblicherweise vor, und dann kostet das Laden nichts. F5 erzwingt
         #   den frischen Abruf, wenn er gebraucht wird.
-        if self._settings_complete():
-            self._generate(force_refresh=False)
+        #
+        # Und erst nach der Zustimmung zum Haftungshinweis, siehe _on_disclaimer.
+        if self._disclaimer_pending is False:
+            self._first_load()
 
         self._new_panel().set_workday_check(HolidayService(self._settings.federal_state).is_workday)
+
+    def _first_load(self) -> None:
+        """Laedt den zuletzt benutzten Zeitraum, wenn der Zugang vollstaendig ist."""
+        if self._settings_complete():
+            self._generate(force_refresh=False)
 
     def _ask_disclaimer(self) -> None:
         """Holt den Haftungshinweis ein, solange er nicht (in dieser Fassung) bestaetigt ist."""
         if self._disclaimer.accepted_version == DISCLAIMER_VERSION:
             return
+        self._disclaimer_pending = True
         lang = current_language()
         self.push_screen(
             DisclaimerScreen(
@@ -474,6 +502,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self.exit()
             return
         self._disclaimer.record()
+        self._disclaimer_pending = False
+        self._first_load()
 
     def _settings_complete(self) -> bool:
         """True, wenn alle fuer das Generieren noetigen Settings gesetzt sind."""
@@ -595,6 +625,11 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         """
         aktiv = self._active_tab()
         mode = self._board_mode()
+        # Ein noch wartender Monatswechsel wuerde den frischen Abruf abbrechen
+        # und durch einen aus dem Cache ersetzen.
+        if self._month_timer is not None:
+            self._month_timer.stop()
+            self._month_timer = None
 
         # Alles, was jetzt nicht abgerufen wird, gilt als veraltet.
         for anderer in _BOARD_TABS.values():
@@ -661,27 +696,32 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         self._generate_run += 1
         run_id = self._generate_run
         self._generating = True
-        # Frisch generierte (echte) Daten -> Anonymisierung zuruecksetzen, bevor
-        # die erste Log-Zeile geschrieben wird. Tabelle, Kalender, Summary und
-        # Log zeigen dann konsistent echte Werte; 'a' zensiert alles gemeinsam.
+        # Die Anonymisierung bleibt, wie sie ist. Bis v1.29 schaltete ein
+        # Abruf sie ab - auf einem Ticket-Reiter blieb die Ansicht zensiert
+        # gezeichnet, und der naechste Screenshot zeigte echte Werte.
         #
-        # NICHT im Hintergrund: dort hat der Anwender die Zensur fuer die
-        # sichtbare Ticketliste eingeschaltet. Sie hinter seinem Ruecken
-        # abzuschalten waere ein Leck - die Ansicht bliebe zensiert gezeichnet,
-        # das Flag stuende auf "echt", und der naechste Screenshot zeigte die
-        # echten Werte, sobald irgendetwas neu zeichnet.
+        # Zeitraum einmal lesen und festhalten: wer waehrend des Abrufs
+        # blaettert, aendert das Panel sofort. Die Dezember-Buchungen wurden
+        # dann gegen den November-Cache abgeglichen und haben ihn beschaedigt.
         config = self.query_one("#config-panel", ConfigPanel)
-        if not background:
-            self._anonymized = False
-            config.set_anonymized(False)
+        date_from, date_to = config.date_from, config.date_to
+        source = self._fetch_key(date_from, date_to)
         table = self.query_one("#timesheet-table", TimesheetTable)
         summary = self.query_one("#summary-panel", SummaryPanel)
 
         cal = self.query_one("#calendar-view", CalendarView)
 
-        table.clear_table()
-        cal.clear_calendar()
-        if not background:
+        # Steht derselbe Zeitraum schon da, bleibt er bis zum neuen Ergebnis
+        # stehen. Sonst muss der alte Monat weg, auch aus dem Speicher: Export
+        # und Zensur griffen sonst noch auf ihn zu.
+        same_period = self._timesheet is not None and self._fetched is not None and self._fetched[0] == source
+        if not same_period:
+            self._timesheet = None
+            self._missing_days = []
+            table.clear_table()
+            cal.clear_calendar()
+            self.refresh_bindings()
+        if not background and not same_period:
             # Im Hintergrund zeigt die Leiste die Zahlen der sichtbaren
             # Ansicht - sie zu leeren saehe dort wie ein Datenverlust aus.
             summary.clear()
@@ -691,8 +731,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         self._write_log(
             t(
                 "log.start_fetch",
-                date_from=f"{config.date_from:%d.%m.%Y}",
-                date_to=f"{config.date_to:%d.%m.%Y}",
+                date_from=f"{date_from:%d.%m.%Y}",
+                date_to=f"{date_to:%d.%m.%Y}",
             )
         )
 
@@ -708,28 +748,31 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 on_log=self._write_log,
             )
 
-            m_year = config.date_from.year
-            m_month = config.date_from.month
+            m_year = date_from.year
+            m_month = date_from.month
 
-            if not force_refresh and CacheService.has_cache(m_year, m_month, self._settings.email):
+            if not force_refresh and self._fetched is not None and self._fetched[0] == source:
+                entries = list(self._fetched[1])
+            elif not force_refresh and CacheService.has_cache(m_year, m_month, self._settings.email):
                 entries = CacheService.load(m_year, m_month, self._settings.email)
                 self._write_log(t("log.from_cache"))
             else:
                 entries = await client.get_worklogs(
-                    date_from=config.date_from,
-                    date_to=config.date_to,
+                    date_from=date_from,
+                    date_to=date_to,
                 )
                 # Abgleichen statt ueberschreiben: Buchungen auf Tickets, die
                 # Jira inzwischen archiviert hat, bleiben aus dem Cache erhalten.
-                entries = await self._reconcile_with_cache(client, entries, config.date_from, config.date_to)
+                entries = await self._reconcile_with_cache(client, entries, date_from, date_to)
+            self._fetched = (source, list(entries))
 
             # Manuelle Zeiten NACH dem Cache dazumischen - sie duerfen nie in
             # den Jira-Cache geraten, sonst wuerden sie beim naechsten Abgleich
             # ueberschrieben bzw. beim Refresh doppelt gezaehlt.
             developer = entries[0].author if entries else self._settings.email
             manual = self._manual_entries.worklogs_between(
-                config.date_from,
-                config.date_to,
+                date_from,
+                date_to,
                 author=developer,
             )
             if manual:
@@ -740,8 +783,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 entries=entries,
                 developer=developer,
                 email=self._settings.email,
-                date_from=config.date_from,
-                date_to=config.date_to,
+                date_from=date_from,
+                date_to=date_to,
             )
             # Buchungsart eintragen, solange die echten Ticketnummern da sind -
             # die Zensur fuer Screenshots ersetzt sie spaeter.
@@ -750,16 +793,17 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             holiday_svc = HolidayService(self._settings.federal_state)
             worked_dates = {e.date for e in entries}
             missing_days = visible_missing_days(
-                holiday_svc.get_missing_workdays(config.date_from, config.date_to, worked_dates),
+                holiday_svc.get_missing_workdays(date_from, date_to, worked_dates),
                 date.today(),
             )
-            target_workdays = holiday_svc.count_workdays(config.date_from, config.date_to)
+            target_workdays = holiday_svc.count_workdays(date_from, date_to)
             target_hours = target_workdays * self._settings.hours_per_day
 
             self._missing_days = missing_days
+            holidays_in_range = holiday_svc.get_holidays_in_range(date_from, date_to)
+            self._holidays = set(holidays_in_range)
 
-            # Ist die Zensur an (nur im Hintergrundlauf moeglich, siehe oben),
-            # gehen die zensierten Daten in die Anzeige - die echten bleiben
+            # Ist die Zensur an, gehen die zensierten Daten in die Anzeige - die echten bleiben
             # in self._timesheet, wie beim Umschalten mit "a".
             anzeige = self._timesheet
             if self._anonymized:
@@ -770,7 +814,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             cal.load_timesheet(
                 anzeige,
                 missing_days=missing_days,
-                holidays=set(holiday_svc.get_holidays_in_range(config.date_from, config.date_to)),
+                holidays=self._holidays,
             )
             # Neue Buchungen verkleinern den Rest - die Planung neu rechnen.
             if self._forecast_plan is not None:
@@ -781,6 +825,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 hourly_rate=self._settings.hourly_rate,
                 vat_rate=self._settings.vat_rate,
                 categories=self._settings.booking_categories,
+                anonymized=self._anonymized,
             )
             if background:
                 # update_timesheet hinterlegt die Zahlen UND zeigt sie an.
@@ -789,7 +834,6 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 # Ansicht, die gerade zu sehen ist.
                 self._restore_summary()
 
-            holidays_in_range = holiday_svc.get_holidays_in_range(config.date_from, config.date_to)
             if holidays_in_range:
                 names = ", ".join(f"{d:%d.%m.} {n}" for d, n in holidays_in_range.items())
                 self._write_log(t("log.holidays", state=self._settings.federal_state, names=names))
@@ -810,8 +854,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 )
             )
 
-            self._settings.last_date_from = config.date_from.isoformat()
-            self._settings.last_date_to = config.date_to.isoformat()
+            self._settings.last_date_from = date_from.isoformat()
+            self._settings.last_date_to = date_to.isoformat()
             self._settings.save()
 
         except asyncio.CancelledError:
@@ -834,6 +878,18 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             if run_id == self._generate_run:
                 self._generating = False
                 self.refresh_bindings()
+
+    def _fetch_key(self, date_from: date, date_to: date) -> tuple[object, ...]:
+        """Alles, wovon ein Abruf abhaengt - nur bei Gleichheit gelten geholte Buchungen weiter."""
+        settings = self._settings
+        return (
+            date_from,
+            date_to,
+            settings.jira_host,
+            settings.email,
+            settings.use_legacy_api,
+            settings.budget_field,
+        )
 
     def action_ticket_report(self) -> None:
         """Oeffnet die Ticket-Analyse.
@@ -874,6 +930,10 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         except JiraClientError as exc:
             self._write_log(f"[red]{exc}[/red]")
             self.notify(str(exc), severity="error")
+            return
+        except Exception as exc:  # noqa: BLE001 - ohne Netz soll eine Meldung kommen, kein Absturzdialog
+            self._write_log(t("log.error", error=f"{type(exc).__name__}: {exc}"))
+            self.notify(t("notify.error", error=exc), severity="error")
             return
 
         # Titel der nur im Text erwaehnten Tickets nachreichen - ein Aufruf
@@ -994,11 +1054,13 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
     def _export_context(self) -> tuple[list[tuple[date, str]], float]:
         """Berechnet fehlende Arbeitstage und Soll-Stunden fuer den Export."""
         holiday_svc = HolidayService(self._settings.federal_state)
-        config = self.query_one("#config-panel", ConfigPanel)
         assert self._timesheet is not None
+        # Der Zeitraum des Stundenzettels, nicht der aus dem Kopf: dort kann
+        # schon der naechste Monat stehen.
+        first, last = self._timesheet.date_from, self._timesheet.date_to
         worked_dates = {e.date for e in self._timesheet.all_entries}
-        missing = holiday_svc.get_missing_workdays(config.date_from, config.date_to, worked_dates)
-        target_wd = holiday_svc.count_workdays(config.date_from, config.date_to)
+        missing = holiday_svc.get_missing_workdays(first, last, worked_dates)
+        target_wd = holiday_svc.count_workdays(first, last)
         target_h = target_wd * self._settings.hours_per_day
         export_target_h = target_h if self._settings.show_target_hours_in_export else 0.0
         return missing, export_target_h
@@ -1038,6 +1100,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         """Oeffnet den Settings-Dialog."""
         from jira_timesheet.screens.settings_screen import SettingsScreen
 
+        self._settings_snapshot = copy.deepcopy(self._settings.to_dict())
         self.push_screen(
             SettingsScreen(self._settings.to_dict(), lang=current_language()),
             callback=self._on_settings_closed,
@@ -1054,9 +1117,17 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         board_before = self._board_fingerprint()
         year_before = self._year_fingerprint()
         booking_before = self._booking_fingerprint()
+        month_before = self._month_fingerprint()
 
+        # Nur uebernehmen, was im Dialog geaendert wurde. Er liefert alle Werte
+        # zurueck, auch die beim Oeffnen gelesenen - ein Abruf, der inzwischen
+        # den Zeitraum gespeichert hat, wuerde sonst zurueckgedreht.
+        opened = self._settings_snapshot
+        self._settings_snapshot = {}
         for key, value in new_settings.items():
             if not hasattr(self._settings, key):
+                continue
+            if key in opened and opened[key] == value:
                 continue
             # Der Dialog liefert Spalten als Dicts zurueck (JSON-Form) und die
             # Farbe als Rohtext - beides hier in die typisierte Form bringen.
@@ -1075,6 +1146,15 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         config = self.query_one("#config-panel", ConfigPanel)
         config.refresh_display()
         self._apply_manual_marking()
+        if self._month_fingerprint() != month_before:
+            # Host und Soll stecken fest in den Widgets, Betraege in der Leiste.
+            for widget in (
+                self.query_one("#timesheet-table", TimesheetTable),
+                self.query_one("#calendar-view", CalendarView),
+            ):
+                widget.set_work_context(self._settings.hours_per_day, self._settings.jira_host)
+            if self._settings_complete():
+                self._generate(force_refresh=False, background=self._active_tab() not in _TIMESHEET_TABS)
         if self._booking_fingerprint() != booking_before:
             self._apply_booking_categories()
         # Erst die Merkliste ins Widget, dann pruefen: _invalidate_boards
@@ -1098,6 +1178,21 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             # naechste Blick, wie beim ersten Mal auch.
             if self._active_tab() == "tab-year":
                 self._ensure_year()
+
+    def _month_fingerprint(self) -> tuple[object, ...]:
+        """Alle Werte, die den angezeigten Monat beeinflussen."""
+        settings = self._settings
+        return (
+            settings.jira_host,
+            settings.jira_token,
+            settings.email,
+            settings.use_legacy_api,
+            settings.budget_field,
+            settings.hours_per_day,
+            settings.federal_state,
+            settings.hourly_rate,
+            settings.vat_rate,
+        )
 
     def _year_fingerprint(self) -> tuple[object, ...]:
         """Alle Werte, die den Inhalt der Jahresansicht beeinflussen.
@@ -1202,7 +1297,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         with contextlib.suppress(Exception):
             self.query_one("#timesheet-table", TimesheetTable).load_timesheet(anzeige, missing_days=self._missing_days)
         with contextlib.suppress(Exception):
-            self.query_one("#calendar-view", CalendarView).load_timesheet(anzeige, missing_days=self._missing_days)
+            self.query_one("#calendar-view", CalendarView).load_timesheet(
+                anzeige, missing_days=self._missing_days, holidays=self._holidays
+            )
 
     def _apply_manual_marking(self) -> None:
         """Uebernimmt geaenderte Anzeige-Einstellungen in Tabelle und Kennzahlen."""
@@ -1281,6 +1378,10 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             default_date = entry.date
             if entry.manual and entry.manual_id > 0:
                 existing = self._manual_entries.get(entry.manual_id)
+        else:
+            # Eine Luecken- oder Feiertagszeile traegt keinen Eintrag, aber ein Datum.
+            with contextlib.suppress(Exception):
+                default_date = self.query_one("#timesheet-table", TimesheetTable).current_date() or default_date
 
         self._open_manual_dialog(existing=existing, default_date=default_date)
 
@@ -1667,9 +1768,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self._ensure_year()
         if self._timesheet is None:
             return
-        # force_refresh=False: die Jira-Daten liegen im Cache, nur der Merge
-        # mit den manuellen Zeiten muss neu laufen - kein Netzabruf noetig.
-        self._generate(force_refresh=False)
+        # force_refresh=False: die Jira-Daten liegen noch vor (self._fetched),
+        # nur der Merge mit den manuellen Zeiten muss neu laufen.
+        self._generate(force_refresh=False, background=self._active_tab() not in _TIMESHEET_TABS)
 
     def _show_entry_details(self, entry: WorklogEntry | None) -> None:
         """Zeigt Details eines Worklog-Eintrags als Modal."""
@@ -1695,7 +1796,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
 
     def _ensure_year(self) -> None:
         """Startet den Jahres-Abruf, wenn dieses Jahr noch nicht geladen ist."""
-        if self._year_loaded_for == self._target_year():
+        if self._target_year() in (self._year_loaded_for, self._year_loading_for):
             return
         if not self._settings_complete():
             self._year_panel().show_message(t("board.needs_settings"))
@@ -1705,6 +1806,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
     def _invalidate_year(self) -> None:
         """Verwirft den geladenen Jahrgang - der naechste Blick laedt neu."""
         self._year_loaded_for = None
+        self._year_loading_for = None
+        self._year_version += 1
 
     def _show_year_summary(self) -> None:
         """Traegt die Jahreszahlen in die Kennzahlen-Leiste unter dem Reiter.
@@ -1787,6 +1890,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 Jira weiter die alten Zahlen aus dem Cache.
         """
         year = self._target_year()
+        version = self._year_version
+        self._year_loading_for = year
         # Der Reiter kann waehrend des Abrufs verschwinden (Beenden). Ein
         # Fehlschlag beim Zeichnen darf den Abruf nicht mit einer Ausnahme
         # aus dem Worker heraus beenden.
@@ -1883,7 +1988,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                     )
                 )
 
-            self.sub_title = ""
+            self._restore_subtitle()
 
             total = sum(d.get("actual", 0.0) for d in month_data.values())
             self._write_log(
@@ -1909,12 +2014,19 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 mark_manual=self._settings.mark_manual_entries,
                 manual_color=self._settings.manual_entry_color,
             )
-            self._year_loaded_for = year
+            if version == self._year_version:
+                self._year_loaded_for = year
+                self._year_loading_for = None
+            elif self._active_tab() == "tab-year":
+                # Waehrend des Ladens verworfen und seither nicht neu angefordert.
+                self.call_after_refresh(self._ensure_year)
             if self._active_tab() == "tab-year":
                 self._show_year_summary()
 
         except Exception as exc:
-            self.sub_title = ""
+            if version == self._year_version:
+                self._year_loading_for = None
+            self._restore_subtitle()
             # Der Reiter darf nicht mit "Lade ..." stehenbleiben, wenn der
             # Abruf gescheitert ist - sonst sieht er aus wie ein Haenger.
             with contextlib.suppress(Exception):
@@ -1937,6 +2049,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             return
 
         self._anonymized = not self._anonymized
+        self._restore_subtitle()
         self._refresh_boards_anonymization()
         with contextlib.suppress(Exception):
             self._new_panel().set_display(self._display_new if self._anonymized else None)
@@ -1950,7 +2063,6 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         if self._timesheet is None:
             # Nur Ticket-Ansichten geladen - fuer den Stundenzettel gibt es
             # nichts umzuschalten.
-            self.sub_title = t("subtitle.anonymized") if self._anonymized else ""
             self._rerender_log()
             self.query_one("#config-panel", ConfigPanel).set_anonymized(self._anonymized)
             self.notify(t("notify.anonymized" if self._anonymized else "notify.deanonymized"))
@@ -1973,17 +2085,26 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
 
             anon_ts = anonymize_timesheet(self._timesheet)
             table.load_timesheet(anon_ts, missing_days=self._missing_days)
-            cal.load_timesheet(anon_ts, missing_days=self._missing_days)
-            self.sub_title = t("subtitle.anonymized")
+            cal.load_timesheet(anon_ts, missing_days=self._missing_days, holidays=self._holidays)
             self.notify(t("notify.anonymized"))
         else:
             table.load_timesheet(self._timesheet, missing_days=self._missing_days)
-            cal.load_timesheet(self._timesheet, missing_days=self._missing_days)
-            self.sub_title = ""
+            cal.load_timesheet(self._timesheet, missing_days=self._missing_days, holidays=self._holidays)
             self.notify(t("notify.deanonymized"))
+        # Die Setter der Leiste zeichnen den Stundenzettel - vorne kann eine
+        # andere Ansicht stehen.
+        self._restore_summary()
+
+    def _restore_subtitle(self) -> None:
+        """Untertitel ohne laufenden Abruf: nur der Hinweis auf die Zensur."""
+        self.sub_title = t("subtitle.anonymized") if self._anonymized else ""
 
     def _refresh_boards_anonymization(self) -> None:
         """Zeichnet die geladenen Ticket-Ansichten im aktuellen Modus neu."""
+        with contextlib.suppress(Exception):
+            self._board_widget(MODE_TEAM).set_person_labels(self._display_person)
+        with contextlib.suppress(Exception):
+            self._new_panel().set_person_labels(self._display_person)
         for mode, board in self._real_boards.items():
             if board is None:
                 continue
@@ -2006,7 +2127,11 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         # Der Cache haelt Buchungen auf archivierten Tickets, die kein Abruf
         # zurueckholt - deshalb nie ohne Rueckfrage.
         self.push_screen(
-            ConfirmScreen(t("confirm.reset_cache", count=count, trash=str(cache_service.trash_dir()))),
+            ConfirmScreen(
+                t("confirm.reset_cache", count=count, trash=str(cache_service.trash_dir())),
+                title=t("confirm.reset_cache_title"),
+                ok_label=t("confirm.reset_cache_ok"),
+            ),
             callback=self._on_reset_cache_confirmed,
         )
 
@@ -2268,8 +2393,14 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         """Laedt die Ticket-Ansicht eines Reiters neu."""
         self._board_loaded[mode] = False
         if mode == MODE_ASSIGNED:
-            self._stats_loaded = False
+            self._reset_stats()
         self._ensure_board(mode)
+
+    def _reset_stats(self) -> None:
+        """Verwirft die Auswertung. Ein offener Bereich fordert sie gleich neu an."""
+        self._stats_loaded = False
+        with contextlib.suppress(Exception):
+            self.query_one("#board-stats", TicketStatsPanel).reset()
 
     def _ensure_board(self, mode: str) -> None:
         """Startet den Abruf, wenn diese Ansicht noch nichts geladen hat."""
@@ -2393,6 +2524,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             if self._active_tab() == "tab-year":
                 self._show_year_summary()
                 return
+            if self._active_tab() == "tab-new":
+                self._show_new_summary()
+                return
             mode = self._board_mode()
             if mode is not None:
                 self._show_board_summary(mode)
@@ -2407,6 +2541,14 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             summary.show_items([])
             return
         summary.show_items(self._board_items(board, mode))
+
+    def _display_person(self, name: str) -> str:
+        """Name fuer die Anzeige, im Screenshot-Modus durchnummeriert statt echt."""
+        if not self._anonymized:
+            return name
+        names = self._member_names()
+        number = names.index(name) + 1 if name in names else len(names) + 1
+        return t("anonymous.person", number=number)
 
     def _board_items(self, board: Board, mode: str) -> list[StatusItem]:
         """Baut die Kennzahlen einer Ticket-Ansicht.
@@ -2423,7 +2565,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 items.append(
                     StatusItem(
                         t("board.summary.member"),
-                        member.display_name,
+                        self._display_person(member.display_name),
                         value_style="bold",
                     )
                 )
@@ -2476,7 +2618,8 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         weiterhin angezeigtes altes Board waere schlicht falsch.
         """
         self._board_loaded = dict.fromkeys(_BOARD_TABS.values(), False)
-        self._stats_loaded = False
+        self._real_boards = dict.fromkeys(_BOARD_TABS.values())
+        self._reset_stats()
         for mode in _BOARD_TABS.values():
             with contextlib.suppress(Exception):
                 widget = self._board_widget(mode)
@@ -2690,6 +2833,10 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         """Wechselt zum naechsten Monat (Generate folgt via MonthChanged)."""
         self.query_one("#config-panel", ConfigPanel).next_month()
 
+    def action_current_month(self) -> None:
+        """Springt auf den laufenden Monat (Generate folgt via MonthChanged)."""
+        self.query_one("#config-panel", ConfigPanel).current_month()
+
     def on_config_panel_month_changed(self, event: ConfigPanel.MonthChanged) -> None:
         """Reagiert auf die Zeitraum-Pfeile im ConfigPanel (Tastatur + Maus)."""
         # Entprellen: Wer mehrere Monate am Stueck blaettert, soll nicht pro
@@ -2701,8 +2848,13 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         # F5 (action_refresh) erzwingt einen frischen Abruf.
         self._month_timer = self.set_timer(
             _MONTH_DEBOUNCE_SECONDS,
-            lambda: self._generate(force_refresh=False),
+            self._load_navigated_month,
         )
+
+    def _load_navigated_month(self) -> None:
+        """Laedt den Monat, bei dem die Navigation zur Ruhe gekommen ist."""
+        self._month_timer = None
+        self._generate(force_refresh=False, background=self._active_tab() not in _TIMESHEET_TABS)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Steuert die Sichtbarkeit kontextabhaengiger Bindings."""
@@ -2711,8 +2863,6 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             return None
         if action == "export" and self._timesheet is None:
             return None
-        # Das Neuladen der Ticket-Ansicht gibt es nur in ihren beiden Reitern.
-        board_mode = self._board_mode()
         if action == "refresh":
             # Ohne Zugangsdaten gibt es nichts zu holen - dann fuehrt die
             # Taste in eine Fehlermeldung statt zu einem Ergebnis.
@@ -2720,11 +2870,10 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         # Loeschen nur anbieten, wenn der Cursor wirklich auf einem manuellen
         # Eintrag steht - sonst laeuft die Taste ins Leere.
         #
-        # Reiter ohne markierbare Stundenzettel-Zeile: Kalender, Jahresansicht
-        # und die Ticket-Ansichten. Der Cursor steht dort zwar weiter auf einer
+        # Markierbare Stundenzettel-Zeilen gibt es nur in der Liste. Der Cursor steht dort zwar weiter auf einer
         # Zeile der (unsichtbaren) Liste - eine Taste, die etwas mit einer nicht
         # sichtbaren Zeile macht, ist aber keine Hilfe, sondern eine Falle.
-        on_list = board_mode is None and self._active_tab() not in ("tab-calendar", "tab-year")
+        on_list = self._active_tab() == "tab-list"
         if action == "delete_manual":
             if not on_list:
                 return None
@@ -2768,6 +2917,9 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             return
         self._ensure_board(mode)
         self._show_board_summary(mode)
+        # Ohne Fokus taeten Pfeile und Enter nichts, bis man sich mit
+        # Umschalt+TAB durch alle Filter bis zur Tabelle vorgearbeitet hat.
+        self._board_widget(mode).focus_table()
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         """Footer neu bewerten - DEL gilt nur auf manuellen Zeilen."""
@@ -2849,6 +3001,12 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             fake_domain = FAKE_HOST.split("://", 1)[-1]
             if host_domain:
                 masked = masked.replace(host_domain, fake_domain)
+        for name in sorted(self._member_names(), key=len, reverse=True):
+            masked = masked.replace(name, self._display_person(name))
+        for board in self._real_boards.values():
+            for status in board.unknown_status if board is not None else ():
+                masked = masked.replace(status, t("anonymous.status"))
+        masked = _TICKET_KEY.sub("ABC-000", masked)
         # Alle E-Mail-aehnlichen Tokens auf einen Fake mappen (deckt die
         # konfigurierte Adresse UND evtl. weitere ab, z.B. in der JQL).
         masked = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", FAKE_EMAIL, masked)

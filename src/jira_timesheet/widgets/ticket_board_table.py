@@ -14,7 +14,7 @@ dritter Klick stellt die Vorgabe des Kerns wieder her.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from rich.text import Text
@@ -185,11 +185,14 @@ class TicketBoardTable(Vertical):
     }
 
     TicketBoardTable Select {
-        width: 32;
+        width: 2fr;
+        min-width: 12;
+        max-width: 32;
     }
 
     TicketBoardTable Input {
         width: 1fr;
+        min-width: 12;
     }
 
     TicketBoardTable Checkbox {
@@ -239,6 +242,7 @@ class TicketBoardTable(Vertical):
         super().__init__(**kwargs)
         self._mode = mode
         self._members = list(members)
+        self._person_label: Callable[[str], str] = str
         # Ob es ueberhaupt einen Personenfilter gibt, entscheidet die Ansicht
         # und nicht der Inhalt der Merkliste - sonst fehlt das Feld genau
         # dann, wenn die Liste erst noch gefuellt wird.
@@ -324,11 +328,14 @@ class TicketBoardTable(Vertical):
                 id=f"board-search-{self._mode}",
             )
         yield Static("", classes="board-hint", id=f"board-hint-{self._mode}")
-        yield ResizableDataTable(
+        table = ResizableDataTable(
             id=f"board-data-{self._mode}",
             cursor_type="row",
             zebra_stripes=False,
         )
+        # Klicks laufen ueber CellClicked
+        table.click_selects = False
+        yield table
 
     def on_mount(self) -> None:
         """Legt die Spalten an."""
@@ -420,11 +427,7 @@ class TicketBoardTable(Vertical):
         needle = self._filter_text.strip().casefold()
         groups: list[Group] = []
         for group in self._board.groups:
-            tickets = [
-                ticket
-                for ticket in group.tickets
-                if self._matches(ticket, needle)
-            ]
+            tickets = [ticket for ticket in group.tickets if self._matches(ticket, needle)]
             if tickets:
                 groups.append(Group(role=group.role, tickets=tickets))
         return groups
@@ -487,14 +490,29 @@ class TicketBoardTable(Vertical):
         self._status = str(event.value)
         self._refresh()
 
+    def set_person_labels(self, label: Callable[[str], str]) -> None:
+        """Setzt die Beschriftung der Personen neu - im Screenshot-Modus ohne echte Namen."""
+        self._person_label = label
+        self.set_members(self._members)
+
+    def focus_table(self) -> None:
+        """Setzt den Fokus auf die Tabelle, damit Pfeile und Enter sofort wirken."""
+        self.query_one(f"#board-data-{self._mode}", DataTable).focus()
+
+    def on_key(self, event: events.Key) -> None:
+        """Escape im Suchfeld gibt den Fokus zurueck an die Tabelle."""
+        if event.key == "escape" and self.query_one(f"#board-search-{self._mode}", Input).has_focus:
+            event.stop()
+            self.focus_table()
+
     def _member_options(self) -> list[tuple[str, str]]:
         """Optionen des Personenfilters: die Merkliste, dahinter ein Gast.
 
         Ohne beides steht ein Platzhalter darin.
         """
-        options = [(name, name) for name in self._members]
+        options = [(self._person_label(name), name) for name in self._members]
         if self._guest:
-            options.append((t("board.filter.guest", name=self._guest), _GUEST))
+            options.append((t("board.filter.guest", name=self._person_label(self._guest)), _GUEST))
         return options or [(t("board.filter.no_member"), _NO_MEMBER)]
 
     def _member_select(self) -> Select[str] | None:
@@ -646,6 +664,7 @@ class TicketBoardTable(Vertical):
             return
         table.clear()
         self._row_tickets.clear()
+        self._row_groups.clear()
         if self._board is None:
             return
 
@@ -798,9 +817,7 @@ class TicketBoardTable(Vertical):
             return
         self.post_message(self.TicketSelected(self._row_tickets.get(key)))
 
-    def on_resizable_data_table_cell_clicked(
-        self, event: ResizableDataTable.CellClicked
-    ) -> None:
+    def on_resizable_data_table_cell_clicked(self, event: ResizableDataTable.CellClicked) -> None:
         """Klick auf die Ticketnummer oeffnet, Klick auf eine Gruppe klappt.
 
         Textuals DataTable meldet einen Klick erst beim ZWEITEN Mal auf
@@ -902,9 +919,7 @@ class TicketBoardTable(Vertical):
                 beschriftung = f"{beschriftung}{pfeil}"
             table.columns[self._col_keys[index]].label = Text(beschriftung)
 
-    def on_resizable_data_table_right_clicked(
-        self, event: ResizableDataTable.RightClicked
-    ) -> None:
+    def on_resizable_data_table_right_clicked(self, event: ResizableDataTable.RightClicked) -> None:
         """Reicht den Rechtsklick mit dem Ticket der Zeile weiter."""
         event.stop()
         ticket = None

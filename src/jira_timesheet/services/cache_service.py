@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
+from jira_timesheet.models.atomic_file import write_text_atomic
 from jira_timesheet.models.timesheet import WorklogEntry
 
 logger = logging.getLogger(__name__)
@@ -97,22 +98,42 @@ class CacheService:
 
     @staticmethod
     def has_cache(year: int, month: int, email: str) -> bool:
-        """Prueft ob ein Cache fuer diesen Monat existiert."""
-        cache_file = CacheService._cache_path(year, month, email)
-        return cache_file.is_file()
+        """Prueft, ob es fuer diesen Monat einen lesbaren Cache gibt.
+
+        Eine beschaedigte Datei zaehlt nicht: der Monat stuende sonst mit null
+        Stunden da, statt neu geholt zu werden.
+        """
+        return CacheService._read(year, month, email) is not None
 
     @staticmethod
     def load(year: int, month: int, email: str) -> list[WorklogEntry]:
-        """Laedt gecachte Worklog-Eintraege."""
+        """Laedt gecachte Worklog-Eintraege, leer ohne lesbaren Cache."""
+        return CacheService._read(year, month, email) or []
+
+    @staticmethod
+    def _read(year: int, month: int, email: str) -> list[WorklogEntry] | None:
+        """Liest den Cache eines Monats, bei Schaden dessen Sicherung.
+
+        Returns:
+            Die Eintraege, oder None, wenn es weder Datei noch brauchbare Sicherung gibt.
+        """
         cache_file = CacheService._cache_path(year, month, email)
         if not cache_file.is_file():
-            return []
+            return None
+        entries = CacheService._read_file(cache_file)
+        return entries if entries is not None else CacheService._read_file(cache_file.with_suffix(".json.bak"))
+
+    @staticmethod
+    def _read_file(cache_file: Path) -> list[WorklogEntry] | None:
+        """Liest eine einzelne Cache-Datei, None wenn sie fehlt oder beschaedigt ist."""
+        if not cache_file.is_file():
+            return None
 
         try:
             raw = cache_file.read_text(encoding="utf-8")
             data = json.loads(raw)
             if not isinstance(data, list):
-                return []
+                raise ValueError("keine Liste")
 
             entries: list[WorklogEntry] = []
             for item in data:
@@ -140,8 +161,8 @@ class CacheService:
             return entries
 
         except Exception as exc:
-            logger.warning("Cache laden fehlgeschlagen fuer %d-%02d: %s", year, month, exc)
-            return []
+            logger.warning("Cache %s nicht lesbar: %s", cache_file.name, exc)
+            return None
 
     @staticmethod
     def save(year: int, month: int, email: str, entries: list[WorklogEntry]) -> None:
@@ -177,10 +198,7 @@ class CacheService:
                     }
                 )
 
-            cache_file.write_text(
-                json.dumps(data, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            write_text_atomic(cache_file, json.dumps(data, indent=2, ensure_ascii=False))
         except Exception as exc:
             logger.warning("Cache speichern fehlgeschlagen fuer %d-%02d: %s", year, month, exc)
 

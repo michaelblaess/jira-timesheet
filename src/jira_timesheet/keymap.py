@@ -61,6 +61,7 @@ CLASSIC: dict[str, KeyBinding] = {
     # Shortcut bleibt funktional, im Footer aber ausgeblendet.
     "prev_month": KeyBinding(("comma",), show=False),
     "next_month": KeyBinding(("full_stop",), show=False),
+    "current_month": KeyBinding(("0",), show=False),
     # Uebersicht der Belegung. "?" ist hier frei und in Terminals die
     # gelaeufige Taste dafuer - im Footer waere sie nur Ballast.
     "keymap_overview": KeyBinding(("question_mark",), show=False),
@@ -87,6 +88,7 @@ LABEL_KEYS: dict[str, str] = {
     "delete_manual": "binding.delete_manual",
     "prev_month": "binding.month",
     "next_month": "binding.month",
+    "current_month": "binding.current_month",
     "keymap_overview": "binding.keymap_overview",
 }
 """Aktion auf den i18n-Schluessel ihrer Footer-Beschriftung."""

@@ -96,6 +96,7 @@ class SummaryPanel(StatusBar):
         hourly_rate: float = 0.0,
         vat_rate: float = 19.0,
         categories: Sequence[BookingCategory] = (),
+        anonymized: bool = False,
     ) -> None:
         """Aktualisiert die Werte aus einem geladenen Timesheet."""
         self._timesheet = timesheet
@@ -103,8 +104,7 @@ class SummaryPanel(StatusBar):
         self._hourly_rate = hourly_rate
         self._vat_rate = vat_rate
         self._categories = list(categories)
-        # Frisch geladene (echte) Daten -> Geldbetraege wieder anzeigen.
-        self._anonymized = False
+        self._anonymized = anonymized
         self._aktualisieren()
 
     def set_categories(self, categories: Sequence[BookingCategory]) -> None:

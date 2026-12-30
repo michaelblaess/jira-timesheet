@@ -19,10 +19,52 @@ from jira_timesheet.models.export_format import PDF, suggested_name
 from jira_timesheet.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
 from jira_timesheet.services.export_rows import entry_values, gap_values
 
-# Arial TTF Pfade (Windows)
-_ARIAL_REGULAR = "C:/Windows/Fonts/arial.ttf"
-_ARIAL_BOLD = "C:/Windows/Fonts/arialbd.ttf"
-_FONT_NAME = "Arial"
+# Schriften mit vollem Zeichensatz, normal und fett. Das erste vorhandene Paar
+# gilt: Windows, macOS, dann die ueblichen Linux-Pakete.
+_FONT_PAIRS: tuple[tuple[str, str], ...] = (
+    ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/arialbd.ttf"),
+    ("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+    (
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ),
+    (
+        "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf",
+    ),
+    ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    ("/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"),
+)
+_FONT_NAME = "Unicode"
+_FALLBACK_FONT = "Helvetica"
+# Unterste Zeile, die noch auf die Seite passt (A4 quer, in mm).
+_PAGE_BOTTOM = 190.0
+_ELLIPSIS = "\u2026"
+# Ohne passende Schrift kennt das PDF nur Latin-1. Die gaengigen Zeichen
+# darueber hinaus bekommen einen lesbaren Ersatz, der Rest ein Fragezeichen.
+_LATIN1_REPLACEMENTS = str.maketrans(
+    {
+        "\u2014": "-",
+        "\u2013": "-",
+        _ELLIPSIS: "...",
+        "\u201e": '"',
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2019": "'",
+        "\u20ac": "EUR",
+    }
+)
+
+
+class _TimesheetPdf(FPDF):
+    """PDF, das ohne Unicode-Schrift Text ersetzt, statt abzubrechen."""
+
+    def normalize_text(self, text: str) -> str:
+        """Ersetzt bei den eingebauten Schriften alles ausserhalb von Latin-1."""
+        if self.font_family.lower() == _FALLBACK_FONT.lower():
+            text = text.translate(_LATIN1_REPLACEMENTS).encode("latin-1", "replace").decode("latin-1")
+        normalized: str = super().normalize_text(text)
+        return normalized
 
 
 class PdfExporter:
@@ -53,6 +95,7 @@ class PdfExporter:
         self._widths = pdf_column_widths(self._columns)
         # Rechtsbuendige Spalten (Zahlen).
         self._right_aligned = {"hours", "day_hours"}
+        self._font_family = _FALLBACK_FONT
 
     @staticmethod
     def suggested_filename(timesheet: Timesheet) -> str:
@@ -90,7 +133,7 @@ class PdfExporter:
                 output_dir = str(Path.home() / "Desktop")
             filepath = os.path.join(output_dir, self.suggested_filename(timesheet))
 
-        pdf = FPDF(orientation="L", unit="mm", format="A4")
+        pdf = _TimesheetPdf(orientation="L", unit="mm", format="A4")
         pdf.set_auto_page_break(auto=True, margin=15)
         pdf.set_left_margin(10)
         pdf.set_right_margin(10)
@@ -106,17 +149,18 @@ class PdfExporter:
         return str(Path(filepath).resolve())
 
     def _register_fonts(self, pdf: FPDF) -> None:
-        """Registriert Arial Unicode-Font fuer Umlaut-Unterstuetzung."""
-        if os.path.isfile(_ARIAL_REGULAR):
-            pdf.add_font(_FONT_NAME, "", _ARIAL_REGULAR)
-        if os.path.isfile(_ARIAL_BOLD):
-            pdf.add_font(_FONT_NAME, "B", _ARIAL_BOLD)
+        """Bindet das erste vorhandene Schriftpaar ein."""
+        self._font_family = _FALLBACK_FONT
+        for regular, bold in _FONT_PAIRS:
+            if os.path.isfile(regular) and os.path.isfile(bold):
+                pdf.add_font(_FONT_NAME, "", regular)
+                pdf.add_font(_FONT_NAME, "B", bold)
+                self._font_family = _FONT_NAME
+                return
 
     def _font(self, style: str = "", size: int = 10) -> tuple[str, str, int]:
-        """Gibt Font-Tupel zurueck, Fallback auf Helvetica."""
-        if os.path.isfile(_ARIAL_REGULAR):
-            return (_FONT_NAME, style, size)
-        return ("Helvetica", style, size)
+        """Gibt das Font-Tupel der eingebundenen Schrift zurueck."""
+        return (self._font_family, style, size)
 
     def _add_logo(self, pdf: FPDF) -> None:
         """Fuegt das Logo oben links ein."""
@@ -163,7 +207,7 @@ class PdfExporter:
         if target_hours > 0:
             pdf.set_font(*self._font("", 9))
             pdf.set_x(145)
-            diff = ts.total_hours - target_hours
+            diff = ts.work_hours - target_hours
             diff_sign = "+" if diff >= 0 else ""
             pdf.cell(
                 0, 5, f"Soll: {target_hours:.0f}h  |  Differenz: {diff_sign}{diff:.2f}h", new_x="LMARGIN", new_y="NEXT"
@@ -190,10 +234,7 @@ class PdfExporter:
 
         for d in all_dates:
             if d in gap_map and d not in day_map:
-                if pdf.get_y() + row_height > 190:
-                    pdf.add_page()
-                    self._add_table_header(pdf)
-                    pdf.set_font(*self._font("", 8))
+                self._break_if_needed(pdf, row_height)
 
                 reason = gap_map[d]
                 is_holiday = "—" not in reason
@@ -216,13 +257,12 @@ class PdfExporter:
 
             day = day_map[d]
             needed_height = row_height * len(day.entries) + 2
-            if pdf.get_y() + needed_height > 190:
-                pdf.add_page()
-                self._add_table_header(pdf)
-                pdf.set_font(*self._font("", 8))
+            self._break_if_needed(pdf, needed_height)
 
             for i, entry in enumerate(day.entries):
                 is_first = i == 0
+                # Ein Tag, der laenger ist als eine Seite, bricht je Zeile um.
+                self._break_if_needed(pdf, row_height)
 
                 if is_first:
                     y_pos = pdf.get_y()
@@ -244,6 +284,14 @@ class PdfExporter:
                 if mark:
                     pdf.set_text_color(0, 0, 0)
                     pdf.set_font(*self._font("", 8))
+
+    def _break_if_needed(self, pdf: FPDF, height: float) -> None:
+        """Beginnt eine neue Seite samt Tabellenkopf, wenn die Hoehe nicht mehr passt."""
+        if pdf.get_y() + height <= _PAGE_BOTTOM:
+            return
+        pdf.add_page()
+        self._add_table_header(pdf)
+        pdf.set_font(*self._font("", 8))
 
     def _gap_values(self, d: date, reason: str) -> list[str]:
         """Zellwerte einer Luecken-/Feiertagszeile fuer die aktiven Spalten."""
@@ -319,7 +367,7 @@ class PdfExporter:
                 val = val[:-1]
                 if not val:
                     break
-                val_display = val + "\u2026"
+                val_display = val + _ELLIPSIS
             else:
                 val_display = val
 

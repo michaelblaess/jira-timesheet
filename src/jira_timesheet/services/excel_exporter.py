@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from openpyxl import Workbook
-from openpyxl.cell.cell import Cell, MergedCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, Cell, MergedCell
 from openpyxl.drawing.image import Image as XlImage
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -36,6 +36,24 @@ _RIGHT_ALIGNED = {"hours", "day_hours"}
 
 # Was in einer Zelle stehen kann - openpyxl akzeptiert nur diese Typen.
 _CellValue = str | float | int | date | None
+
+
+def _set_value(cell: Cell | MergedCell, value: _CellValue) -> None:
+    """Schreibt einen Wert, Text immer woertlich.
+
+    Ein Tickettitel mit fuehrendem "=" wuerde sonst als Formel ausgefuehrt, und
+    ein Steuerzeichen darin liesse den ganzen Export abbrechen.
+
+    Args:
+        cell: Die Zielzelle.
+        value: Der Wert.
+    """
+    if isinstance(value, str):
+        cell.value = ILLEGAL_CHARACTERS_RE.sub("", value)
+        if isinstance(cell, Cell):
+            cell.data_type = "s"
+        return
+    cell.value = value
 
 
 class ExcelExporter:
@@ -204,7 +222,7 @@ class ExcelExporter:
 
         ws.cell(row=5, column=1).value = "Entwickler"
         ws.cell(row=5, column=1).font = font_label
-        ws.cell(row=5, column=title_col).value = ts.developer
+        _set_value(ws.cell(row=5, column=title_col), ts.developer)
         ws.cell(row=5, column=title_col).font = font_normal
 
         ws.cell(row=6, column=1).value = "Zeitraum"
@@ -235,7 +253,7 @@ class ExcelExporter:
 
         for col_idx, column in enumerate(self._columns, 1):
             cell = ws.cell(row=9, column=col_idx)
-            cell.value = column.label
+            _set_value(cell, column.label)
             cell.fill = header_fill
             cell.font = header_font
             cell.alignment = header_align
@@ -310,7 +328,7 @@ class ExcelExporter:
 
             for col_idx, column in enumerate(self._columns, 1):
                 cell = ws.cell(row=row, column=col_idx)
-                cell.value = self._cell_value(entry, column.key, day, is_first)
+                _set_value(cell, self._cell_value(entry, column.key, day, is_first))
                 cell.font = font_manual if mark else font_normal
                 cell.alignment = align_right if column.key in _RIGHT_ALIGNED else align_left
 
