@@ -52,13 +52,13 @@ def system_backend() -> SecretBackend | None:
         elif sys.platform == "darwin":
             from keyring.backends.macOS import Keyring as MacKeyring
 
-            backend = MacKeyring()
+            backend = MacKeyring()  # type: ignore[no-untyped-call]
         else:
             from keyring.backends.SecretService import Keyring as SecretServiceKeyring
 
             # Wirft, wenn kein Dienst laeuft (Server, Container, SSH).
             _ = SecretServiceKeyring.priority
-            backend = SecretServiceKeyring()
+            backend = SecretServiceKeyring()  # type: ignore[no-untyped-call]
     except Exception as exc:  # noqa: BLE001 - ohne Speicher geht es mit der Datei weiter
         logger.info("Kein Schluesselspeicher nutzbar: %s", exc)
         return None

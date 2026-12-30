@@ -1,7 +1,7 @@
 # Prüfen
 
 - **Start:** `.venv\Scripts\python.exe -m <paket>`, bedienen über `app.run_test(size=...)`.
-- **Schranken:** `ruff check .`, `mypy src`, `lint-imports`, `pytest -n 10`.
+- **Schranken:** `ruff check .`, `mypy src` (dazu mit `--platform linux` und `darwin`, wegen `secret_store.py`), `lint-imports`, `pytest -n 10`.
 - **Nie anfassen:** den echten Datenordner im Home. Er enthält das Jira-Token und Buchungen auf
   archivierten Tickets, die kein Abruf zurückholt. In eigenen Skripten `HOME` und `USERPROFILE`
   umbiegen, **bevor** das Paket importiert wird.
