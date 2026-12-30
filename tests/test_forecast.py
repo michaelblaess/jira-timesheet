@@ -86,7 +86,7 @@ class TestStatusleiste:
         ts = Timesheet(developer="x", email="", date_from=date(2026, 12, 1), date_to=date(2026, 12, 31), days=[tag])
         panel = SummaryPanel()
         panel._timesheet = ts
-        panel._hourly_rate = 95.0
+        panel._hourly_rate = 60.0
         return panel
 
     def test_forecast_stunden_und_betrag(self) -> None:
@@ -94,7 +94,7 @@ class TestStatusleiste:
         panel._forecast_rest = 63.25
         text = self._text(panel)
         assert "Forecast 98,75h" in text
-        assert "Forecast netto 9.381,25" in text
+        assert "Forecast netto 5.925,00" in text
 
     def test_ohne_planung_kein_forecast(self) -> None:
         assert "Forecast" not in self._text(self._panel())
@@ -103,7 +103,7 @@ class TestStatusleiste:
         panel = self._panel()
         panel._forecast_rest = 63.25
         panel._anonymized = True
-        assert "9.381" not in self._text(panel)
+        assert "5.925" not in self._text(panel)
 
 
 class TestKacheln:

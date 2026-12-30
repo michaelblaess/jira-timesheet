@@ -20,7 +20,7 @@ from ticketprofiler_tui.models.settings import Settings
 from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
 from ticketprofiler_tui.services.booking import BookingResolver
 
-RATE = 95.0
+RATE = 60.0
 WORK_TICKET = "ABC-100"
 STANDBY_TICKET = "ABC-200"
 EMERGENCY_TICKET = "ABC-201"
@@ -42,23 +42,23 @@ class TestBookingCategory:
         standby = BookingCategory(STANDBY_KEY, "Rufbereitschaft", 0.25, JiraHours.BILLABLE)
         assert standby.actual_hours(2.0) == 8.0
         assert standby.billable_hours(2.0) == 2.0
-        assert standby.amount(2.0, RATE) == 190.0
+        assert standby.amount(2.0, RATE) == 120.0
 
     def test_notfall_mit_echter_zeit_verdoppelt_den_betrag(self) -> None:
         emergency = BookingCategory(EMERGENCY_KEY, "Notfalleinsatz", 2.0, JiraHours.ACTUAL)
         assert emergency.actual_hours(4.0) == 4.0
         assert emergency.billable_hours(4.0) == 8.0
-        assert emergency.amount(4.0, RATE) == 760.0
+        assert emergency.amount(4.0, RATE) == 480.0
 
     def test_notfall_mit_umgerechneter_zeit(self) -> None:
         emergency = BookingCategory(EMERGENCY_KEY, "Notfalleinsatz", 2.0, JiraHours.BILLABLE)
         assert emergency.actual_hours(8.0) == 4.0
-        assert emergency.amount(8.0, RATE) == 760.0
+        assert emergency.amount(8.0, RATE) == 480.0
 
 
 class TestSplit:
     def test_hundert_stunden_plus_vier_tage_rufbereitschaft(self) -> None:
-        """100 h Arbeit + 4 Tage Rufbereitschaft (je 2 h) = 108 h, 10.260 EUR."""
+        """100 h Arbeit + 4 Tage Rufbereitschaft (je 2 h) = 108 h, 6.480 EUR."""
         start = date(2026, 12, 1)
         days = [
             TimesheetDay(start + timedelta(days=i), [_entry(start + timedelta(days=i), WORK_TICKET, 5.0)])
@@ -75,7 +75,7 @@ class TestSplit:
         split = _resolver().split(days, RATE)
 
         assert split.work_hours == 100.0
-        assert split.work_amount == 9500.0
+        assert split.work_amount == 6000.0
         assert len(split.totals) == 1
         standby = split.totals[0]
         assert standby.category.key == STANDBY_KEY
@@ -83,9 +83,9 @@ class TestSplit:
         assert standby.booked == 8.0
         assert standby.actual == 32.0
         assert standby.billable == 8.0
-        assert standby.amount == 760.0
+        assert standby.amount == 480.0
         assert split.billable_hours == 108.0
-        assert split.total_amount == 10260.0
+        assert split.total_amount == 6480.0
 
     def test_notfall_wird_getrennt_ausgewiesen(self) -> None:
         day = date(2026, 12, 29)
@@ -95,8 +95,8 @@ class TestSplit:
 
         assert split.work_hours == 0.0
         assert [t.category.key for t in split.totals] == [STANDBY_KEY, EMERGENCY_KEY]
-        assert split.totals[1].amount == 570.0
-        assert split.total_amount == 760.0
+        assert split.totals[1].amount == 360.0
+        assert split.total_amount == 480.0
 
     def test_ticketschluessel_ist_case_insensitiv(self) -> None:
         entry = _entry(date(2026, 12, 28), STANDBY_TICKET.lower(), 2.0)
@@ -285,7 +285,7 @@ class TestAnzeige:
         Bei der Rufbereitschaft stehen in Jira schon die umgerechneten Stunden -
         "alle Stunden x Satz" ergibt dort zufaellig denselben Betrag. Erst der
         Einsatz mit 200 % auf echte Zeit trennt die richtige von der alten
-        Rechnung: 9.500 + 760 + 3 x 95 x 2 = 10.830 statt 111 x 95 = 10.545.
+        Rechnung: 6.000 + 480 + 3 x 60 x 2 = 6.840 statt 111 x 60 = 6.660.
         """
         from textual.app import App, ComposeResult
 
@@ -307,10 +307,10 @@ class TestAnzeige:
             items = {item.label: item.value for item in panel._build_items()}
 
         assert items["Ist"] == "100,00h"
-        assert items["Netto"] == format_eur(10830.0)
+        assert items["Netto"] == format_eur(6840.0)
         assert "32h (8h)" in items["Rufbereitschaft"]
-        assert format_eur(760.0) in items["Rufbereitschaft"]
-        assert format_eur(570.0) in items["Notfalleinsatz"]
+        assert format_eur(480.0) in items["Rufbereitschaft"]
+        assert format_eur(360.0) in items["Notfalleinsatz"]
 
     def test_kalenderkachel_zeigt_verfuegbarkeit_statt_null(self) -> None:
         from ticketprofiler_tui.widgets.calendar_view import DayTile
@@ -427,7 +427,7 @@ class TestJahr:
         januar = _resolver().split_entries([_entry(date(2027, 1, 2), STANDBY_TICKET, 2.0)], RATE).totals
         merged = merge_totals([dezember, januar])
         assert len(merged) == 1
-        assert (merged[0].days, merged[0].actual, merged[0].amount) == (2, 16.0, 380.0)
+        assert (merged[0].days, merged[0].actual, merged[0].amount) == (2, 16.0, 240.0)
 
     async def test_jahresansicht_rechnet_den_topf_getrennt(self) -> None:
         from textual.app import App, ComposeResult
@@ -458,7 +458,7 @@ class TestJahr:
 
         assert panel.total_hours == 100.0
         assert "Rufbereitschaft 32h" in tile
-        assert format_eur(10260.0) in summary
+        assert format_eur(6480.0) in summary
         assert "Rufbereitschaft: 4 T · 32h (8h)" in summary
 
 
@@ -475,8 +475,8 @@ class TestPlanung:
 
     def test_betrag_einer_geplanten_verfuegbarkeit(self) -> None:
         standby, emergency = default_categories()
-        assert standby.amount_for_actual(32.0, RATE) == 760.0
-        assert emergency.amount_for_actual(3.0, RATE) == 570.0
+        assert standby.amount_for_actual(32.0, RATE) == 480.0
+        assert emergency.amount_for_actual(3.0, RATE) == 360.0
 
     async def test_dialog_liefert_die_zusatzplanung(self) -> None:
         from textual.app import App
@@ -640,9 +640,9 @@ class TestEchteApp:
         # Der 27. ist gebucht (8 h verfuegbar), also bleiben drei Tage offen.
         assert planned == [date(2026, 12, 27) + timedelta(days=i) for i in range(4)]
         # Arbeit ist am 16. schon gebucht, der Arbeitsplan hat also keinen Rest.
-        # 100 h x 95 + 1 Tag Bereitschaft gebucht (190) + 3 Tage geplant (570)
-        # = 10.260 - dieselbe Summe wie mit vier gebuchten Tagen.
-        assert items["Forecast netto"] == format_eur(10260.0)
+        # 100 h x 60 + 1 Tag Bereitschaft gebucht (120) + 3 Tage geplant (360)
+        # = 6.480 - dieselbe Summe wie mit vier gebuchten Tagen.
+        assert items["Forecast netto"] == format_eur(6480.0)
 
 
 class _FixedDate(date):
