@@ -68,6 +68,8 @@ if ($LASTEXITCODE -ne 0) {
     --include-package=ticketprofiler_tui `
     --include-package-data=ticketprofiler_tui `
     --include-package=holidays `
+    --include-package=keyring.backends `
+    --include-package=win32ctypes `
     --output-dir=$outDir `
     --output-filename=ticketprofiler-tui.exe `
     --company-name="Michael Blaess" `

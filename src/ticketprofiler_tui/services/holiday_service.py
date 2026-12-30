@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import holidays
 
-from ticketprofiler_tui.i18n import t
+from ticketprofiler_tui.i18n import current_language, t
 
 # Bundesland-Kuerzel → Anzeigename
 FEDERAL_STATES: dict[str, str] = {
@@ -35,14 +35,19 @@ class HolidayService:
     def __init__(self, federal_state: str = "SN") -> None:
         self._state = federal_state if federal_state in FEDERAL_STATES else "SN"
 
+    def _calendar(self, years: int | set[int]) -> holidays.HolidayBase:
+        """Feiertagskalender des Bundeslands, Namen in der geladenen Sprache."""
+        language = "de" if current_language() == "de" else "en_US"
+        return holidays.country_holidays("DE", subdiv=self._state, years=years, language=language)
+
     def is_holiday(self, d: date) -> bool:
         """Prueft ob ein Datum ein Feiertag ist."""
-        h = holidays.country_holidays("DE", subdiv=self._state, years=d.year)
+        h = self._calendar(d.year)
         return d in h
 
     def get_holiday_name(self, d: date) -> str:
         """Gibt den Feiertagsnamen zurueck, oder leeren String."""
-        h = holidays.country_holidays("DE", subdiv=self._state, years=d.year)
+        h = self._calendar(d.year)
         return h.get(d, "")
 
     def is_workday(self, d: date) -> bool:
@@ -53,10 +58,10 @@ class HolidayService:
 
     def count_workdays(self, date_from: date, date_to: date) -> int:
         """Zaehlt die Arbeitstage in einem Zeitraum."""
-        h = holidays.country_holidays("DE", subdiv=self._state, years={date_from.year, date_to.year})
+        h = self._calendar({date_from.year, date_to.year})
         count = 0
         current = date_from
-        one_day = __import__("datetime").timedelta(days=1)
+        one_day = timedelta(days=1)
         while current <= date_to:
             if current.weekday() < 5 and current not in h:
                 count += 1
@@ -65,7 +70,7 @@ class HolidayService:
 
     def get_holidays_in_range(self, date_from: date, date_to: date) -> dict[date, str]:
         """Gibt alle Feiertage in einem Zeitraum zurueck."""
-        h = holidays.country_holidays("DE", subdiv=self._state, years={date_from.year, date_to.year})
+        h = self._calendar({date_from.year, date_to.year})
         result: dict[date, str] = {}
         for d, name in sorted(h.items()):
             if date_from <= d <= date_to:
@@ -87,10 +92,10 @@ class HolidayService:
         Der Luecken-Grund enthaelt IMMER einen Em-Dash; Konsumenten erkennen
         Luecken (vs. Feiertage) sprachneutral an diesem Marker.
         """
-        h = holidays.country_holidays("DE", subdiv=self._state, years={date_from.year, date_to.year})
+        h = self._calendar({date_from.year, date_to.year})
         missing: list[tuple[date, str]] = []
         current = date_from
-        one_day = __import__("datetime").timedelta(days=1)
+        one_day = timedelta(days=1)
 
         while current <= date_to:
             if current.weekday() < 5:

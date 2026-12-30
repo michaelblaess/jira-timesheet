@@ -73,6 +73,8 @@ fi
     --remove-output \
     --include-package=ticketprofiler_tui \
     --include-package-data=ticketprofiler_tui \
+    --include-package=keyring.backends \
+    --include-package=secretstorage \
     --output-dir="$out_dir" \
     --output-filename=ticketprofiler-tui \
     "$entry"

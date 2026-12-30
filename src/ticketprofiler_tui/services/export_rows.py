@@ -6,7 +6,6 @@ muss, steht die Berechnung der Werte hier - die Exporter kuemmern sich nur
 noch um die Darstellung.
 
 Public API:
-    - `WEEKDAYS` - die Kurznamen der Wochentage, Montag zuerst.
     - `gap_values()` - Zellwerte einer Luecken- oder Feiertagszeile.
     - `entry_values()` - Zellwerte eines Worklog-Eintrags.
 """
@@ -16,11 +15,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 
+from ticketprofiler_tui.i18n import t
 from ticketprofiler_tui.models.export_column import CATEGORY_KEY, ExportColumn
 from ticketprofiler_tui.models.timesheet import TimesheetDay, WorklogEntry
-
-WEEKDAYS: tuple[str, ...] = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
-"""Kurznamen der Wochentage in der Reihenfolge von `date.weekday()`."""
 
 
 def gap_values(columns: list[ExportColumn], day_date: date, reason: str) -> list[str]:
@@ -37,7 +34,7 @@ def gap_values(columns: list[ExportColumn], day_date: date, reason: str) -> list
 
     values = {
         "week": str(day_date.isocalendar()[1]),
-        "weekday": WEEKDAYS[day_date.weekday()],
+        "weekday": t(f"weekday.{day_date.weekday()}"),
         "date": f"{day_date:%d.%m.}",
         "description": reason,
         "day_hours": "0.00",
@@ -71,7 +68,7 @@ def entry_values(
 
     values = {
         "week": str(entry.date.isocalendar()[1]) if is_first else "",
-        "weekday": WEEKDAYS[entry.date.weekday()] if is_first else "",
+        "weekday": t(f"weekday.{entry.date.weekday()}") if is_first else "",
         "date": f"{entry.date:%d.%m.}" if is_first else "",
         "ticket": entry.ticket,
         "description": entry.summary,

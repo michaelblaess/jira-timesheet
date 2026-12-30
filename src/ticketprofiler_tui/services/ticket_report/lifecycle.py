@@ -17,6 +17,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from ticketprofiler_tui.i18n import format_number, t
+
 from . import adf
 
 # Jira liefert Zeitstempel als "2026-07-30T08:55:24.808+0200" - mit Offset,
@@ -36,11 +38,11 @@ FIELD_ATTACHMENT = "Attachment"
 FIELD_PARENT = "IssueParentAssociation"
 
 # Rollen, die ein Akteur im Ticket eingenommen haben kann.
-ROLE_REPORTER = "Ersteller"
-ROLE_ASSIGNEE = "Bearbeiter"
-ROLE_COMMENTER = "Kommentar"
-ROLE_MOVER = "Statuswechsel"
-ROLE_EDITOR = "Feldaenderung"
+ROLE_REPORTER = "reporter"
+ROLE_ASSIGNEE = "assignee"
+ROLE_COMMENTER = "commenter"
+ROLE_MOVER = "mover"
+ROLE_EDITOR = "editor"
 
 # Feldaenderungen werden nur bis zu dieser Gesamtlaenge im Klartext gezeigt.
 MAX_FIELD_PREVIEW = 120
@@ -120,9 +122,9 @@ def humanize(delta: dt.timedelta) -> str:
         return f"{minutes} min"
     hours = minutes / 60
     if hours < 24:
-        return f"{hours:.1f} h".replace(".", ",")
+        return f"{format_number(hours, 1)} h"
     days = hours / 24
-    return f"{days:.1f} Tage".replace(".", ",")
+    return t("report.days", value=format_number(days, 1))
 
 
 @dataclass
@@ -134,6 +136,14 @@ class Event:
     actor: str
     text: str
     detail: str = ""
+    # Bedeutung getrennt vom Text: die Auswertung liest nur diese Felder, der
+    # Text haengt an der Sprache des Berichts.
+    source: str = ""
+    target: str = ""
+    field_name: str = ""
+    removed: bool = False
+    clicked: bool = False
+    count: int = 1
 
 
 @dataclass
@@ -333,7 +343,7 @@ def from_raw(
     if parent:
         parent_summary = (parent.get("fields") or {}).get("summary", "")
         life.parent = f"{parent.get('key')} - {parent_summary}"
-        life.mentioned.setdefault(str(parent.get("key")), "Parent (Epic)")
+        life.mentioned.setdefault(str(parent.get("key")), t("report.origin.parent"))
         if parent_summary:
             life.titles[str(parent.get("key"))] = parent_summary
 
@@ -343,19 +353,25 @@ def from_raw(
         relation = (link.get("type") or {}).get("outward" if outward else "inward", "?")
         summary = (other.get("fields") or {}).get("summary", "")
         life.links.append(f"{relation}: {other.get('key')} - {summary}")
-        life.mentioned.setdefault(str(other.get("key")), f"Verknuepfung ({relation})")
+        life.mentioned.setdefault(str(other.get("key")), t("report.origin.link", relation=relation))
         if summary:
             life.titles[str(other.get("key"))] = summary
 
     beschreibung = fields.get("description")
-    _collect_keys(adf.field_to_text(beschreibung), life.mentioned, "Beschreibung")
-    _collect_keys(" ".join(adf.collect_urls(beschreibung)), life.mentioned, "Beschreibung")
+    _collect_keys(adf.field_to_text(beschreibung), life.mentioned, t("report.origin.description"))
+    _collect_keys(" ".join(adf.collect_urls(beschreibung)), life.mentioned, t("report.origin.description"))
 
     if life.reporter:
         _actor(life.actors, life.reporter, ROLE_REPORTER, created)
     if created:
         life.events.append(
-            Event(when=created, kind="created", actor=life.reporter, text=f"{life.key} angelegt", detail=life.summary)
+            Event(
+                when=created,
+                kind="created",
+                actor=life.reporter,
+                text=t("report.event.created", issue=life.key),
+                detail=life.summary,
+            )
         )
 
     _add_changelog(changelog, life)
@@ -403,15 +419,17 @@ def _collapse_click_through(events: list[Event]) -> list[Event]:
         if len(chain) < 2:
             continue
         first, last = chain[0], chain[-1]
-        source = first.text.split(" -> ")[0]
-        target = last.text.split(" -> ")[-1]
-        skipped = [item.text.split(" -> ")[-1] for item in chain[:-1]]
+        source, target = first.source, last.target
+        skipped = [item.target for item in chain[:-1]]
         merged[id(first)] = Event(
             when=first.when,
             kind="status",
             actor=first.actor,
             text=f"{source} -> {target}",
-            detail=f"durchgeklickt in {humanize(last.when - first.when)}: {', '.join(skipped)}",
+            detail=t("report.clicked", duration=humanize(last.when - first.when), skipped=", ".join(skipped)),
+            source=source,
+            target=target,
+            clicked=True,
         )
         dropped |= {id(item) for item in chain[1:]}
 
@@ -433,14 +451,15 @@ def _collapse_attachments(events: list[Event]) -> list[Event]:
         if len(bucket) == 1:
             result.append(bucket[0])
         else:
-            names = [item.text.replace("Anhang: ", "") for item in bucket]
+            names = [item.target for item in bucket]
             result.append(
                 Event(
                     when=bucket[0].when,
                     kind="attachment",
                     actor=bucket[0].actor,
-                    text=f"{len(bucket)} Anhaenge",
+                    text=t("report.event.attachments", count=len(bucket)),
                     detail=", ".join(names),
+                    count=len(bucket),
                 )
             )
         bucket.clear()
@@ -467,13 +486,13 @@ def _ownership(life: Lifecycle) -> list[Ownership]:
 
     spans: list[Ownership] = []
     if changes:
-        first_owner = changes[0].text.replace("Zuweisung: ", "").split(" -> ")[0]
-        if first_owner and first_owner != "(niemand)":
+        first_owner = changes[0].source
+        if first_owner:
             spans.append(Ownership(first_owner, start, changes[0].when))
         for index, event in enumerate(changes):
-            owner = event.text.split(" -> ")[-1]
+            owner = event.target
             end = changes[index + 1].when if index + 1 < len(changes) else None
-            if owner and owner != "(niemand)":
+            if owner:
                 spans.append(Ownership(owner, event.when, end))
     elif life.assignee:
         spans.append(Ownership(life.assignee, start, None))
@@ -496,7 +515,7 @@ def _add_changelog(entries: list[dict[str, Any]], life: Lifecycle) -> None:
 
             if field_name == FIELD_STATUS:
                 _actor(life.actors, who, ROLE_MOVER, when).changes += 1
-                life.events.append(Event(when, "status", who, f"{old} -> {new}"))
+                life.events.append(Event(when, "status", who, f"{old} -> {new}", source=old, target=new))
             elif field_name == FIELD_ASSIGNEE:
                 _actor(life.actors, who, ROLE_EDITOR, when).changes += 1
                 new = display_name(new)
@@ -504,31 +523,40 @@ def _add_changelog(entries: list[dict[str, Any]], life: Lifecycle) -> None:
                 if new:
                     _actor(life.actors, new, ROLE_ASSIGNEE, when)
                 life.events.append(
-                    Event(when, "assignee", who, f"Zuweisung: {old or '(niemand)'} -> {new or '(niemand)'}")
+                    Event(
+                        when,
+                        "assignee",
+                        who,
+                        f"{old or t('report.nobody')} -> {new or t('report.nobody')}",
+                        source=old,
+                        target=new,
+                    )
                 )
             elif field_name in (FIELD_LINK, FIELD_PARENT):
                 _actor(life.actors, who, ROLE_EDITOR, when).changes += 1
                 # Ein entferntes Link-Item hat toString=None - das ist die
                 # Spur einer geloesten Verknuepfung und bleibt sichtbar.
                 removed = bool(old) and not new
-                if field_name == FIELD_PARENT:
-                    text = f"Parent gesetzt: {new or old}"
-                elif removed:
-                    text = f"Verknuepfung ENTFERNT: {old}"
-                else:
-                    text = f"Verknuepfung: {new or old}"
-                life.events.append(Event(when, "link", who, text))
-                _collect_keys(f"{old} {new}", life.mentioned, "Changelog-Verknuepfung")
+                kind = "parent" if field_name == FIELD_PARENT else "unlink" if removed else "link"
+                text = t(f"report.event.{kind}", target=new or old)
+                life.events.append(
+                    Event(when, "link", who, text, target=new or old, removed=removed and kind == "unlink")
+                )
+                _collect_keys(f"{old} {new}", life.mentioned, t("report.origin.changelog"))
             elif field_name == FIELD_ATTACHMENT:
                 _actor(life.actors, who, ROLE_EDITOR, when).changes += 1
-                life.events.append(Event(when, "attachment", who, f"Anhang: {new or old}"))
+                life.events.append(
+                    Event(when, "attachment", who, t("report.event.attachment", name=new or old), target=new or old)
+                )
             else:
                 _actor(life.actors, who, ROLE_EDITOR, when).changes += 1
                 # Kurze Werte (Titel, Prioritaet) direkt zeigen - lange Texte
                 # wie eine Beschreibung wuerden die Zeitleiste zumuellen.
                 short = len(old) + len(new) <= MAX_FIELD_PREVIEW
-                detail = f"{old or '(leer)'} -> {new or '(leer)'}" if short else ""
-                life.events.append(Event(when, "field", who, f"Feld '{field_name}' geaendert", detail))
+                detail = f"{old or t('report.empty')} -> {new or t('report.empty')}" if short else ""
+                life.events.append(
+                    Event(when, "field", who, t("report.event.field", field=field_name), detail, field_name=field_name)
+                )
 
 
 def _add_comments(comments: list[dict[str, Any]], life: Lifecycle) -> None:
@@ -541,11 +569,11 @@ def _add_comments(comments: list[dict[str, Any]], life: Lifecycle) -> None:
         _actor(life.actors, who, ROLE_COMMENTER, when).comments += 1
 
         body = adf.field_to_text(comment.get("body"))
-        life.events.append(Event(when, "comment", who, f"Kommentar [{index}]", _preview(body)))
+        life.events.append(Event(when, "comment", who, t("report.event.comment", number=index), _preview(body)))
         # Die Verweisziele kommen getrennt dazu: sie stehen in den ADF-Marks,
         # nicht im Text. Ohne sie bleibt ein Ticket unentdeckt, das nur hinter
         # einem Linktext wie "siehe hier" steckt.
-        herkunft = f"Kommentar [{index}] ({who})"
+        herkunft = f"{t('report.event.comment', number=index)} ({who})"
         _collect_keys(body, life.mentioned, herkunft)
         _collect_keys(" ".join(adf.collect_urls(comment.get("body"))), life.mentioned, herkunft)
 
@@ -565,12 +593,12 @@ def _spans(life: Lifecycle) -> list[StatusSpan]:
             return []
         return [StatusSpan(life.current_status, life.created, None, open_ended=True)]
 
-    first_from = changes[0].text.split(" -> ")[0]
+    first_from = changes[0].source
     start = life.created or changes[0].when
     spans = [StatusSpan(first_from, start, changes[0].when)]
 
     for index, event in enumerate(changes):
-        target = event.text.split(" -> ")[-1]
+        target = event.target
         end = changes[index + 1].when if index + 1 < len(changes) else None
         spans.append(StatusSpan(target, event.when, end, open_ended=None is end))
 

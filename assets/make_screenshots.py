@@ -142,11 +142,11 @@ STUNDEN_JE_MONAT = {
 }
 
 TICKETS = (
-    ("PROJ-1042", "Anmeldung ueber das neue Portal"),
+    ("PROJ-1042", "Anmeldung über das neue Portal"),
     ("PROJ-1108", "Rechnungslauf beschleunigen"),
     ("DEMO-217", "Wartungsfenster dokumentieren"),
-    ("DEMO-233", "Auswertung fuer das Quartal"),
-    ("SHOP-88", "Warenkorb behaelt Rabatte"),
+    ("DEMO-233", "Auswertung für das Quartal"),
+    ("SHOP-88", "Warenkorb behält Rabatte"),
 )
 
 
@@ -188,6 +188,10 @@ class ErfundenerClient:
                     index += 1
             tag += timedelta(days=1)
         return eintraege
+
+    async def is_issue_visible(self, key: str) -> bool:
+        """Fragt der Abgleich mit dem Cache ab."""
+        return True
 
 
 def chromium() -> Path:
@@ -263,6 +267,8 @@ async def aufnehmen(theme: str, ansicht: str, lage: Lage, browser: Path, ablage:
     app_modul.JiraClient = ErfundenerClient
     TicketProfilerApp._ask_disclaimer = lambda self: None  # noqa: SLF001
 
+    # Der echte Schluesselspeicher bleibt aussen vor.
+    os.environ["TICKETPROFILER_NO_KEYRING"] = "1"
     app = TicketProfilerApp()
     app._settings.jira_host = "https://beispiel.atlassian.net"
     app._settings.email = "erika.musterfrau@beispiel.de"

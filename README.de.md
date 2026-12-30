@@ -24,6 +24,7 @@
 
 > **TicketProfiler hieß bis Version 1.29 jira-timesheet.** Einstellungen, Cache und manuelle Zeiten werden beim
 > ersten Start aus `~/.jira-timesheet` kopiert, der alte Ordner bleibt als Sicherung liegen.
+> Er enthält das Token weiter im Klartext, lösche ihn, wenn alles läuft.
 
 > **Disclaimer:** Dieses Projekt ist **nicht** von Atlassian entwickelt, unterstützt oder autorisiert. "Jira" und "Atlassian" sind eingetragene Markenzeichen von [Atlassian Corporation](https://www.atlassian.com/). Dieses Tool nutzt die öffentliche Jira REST API und steht in keiner Verbindung zu Atlassian.
 
@@ -104,6 +105,7 @@ Die Oberfläche bringt Retro-Themes mit. Jede Ansicht ist unten in mehreren davo
 - **Listenansicht** — Tabellarisch mit KW, Wochentag, Tagesgruppen, Soll/Ist-Stunden
 - **Suche / Filter** — Live-Filter nach Ticket-ID oder Beschreibung (`/` zum Fokussieren, Verlauf mit Dropdown)
 - **Spaltenbreiten ziehen** — Trennlinie im Spaltenkopf mit der Maus ziehen; Doppelklick setzt zurück, die Breiten werden gespeichert. Die Beschreibung füllt sonst automatisch die freie Breite
+- **Lücken schnell füllen** - `N` springt zum nächsten Arbeitstag ohne Buchung, `Enter` erfasst dort. Eine manuelle Zeit kann gleich für mehrere Arbeitstage gelten oder mit `Strg+D` dupliziert werden
 - **Manuelle Zeiterfassung** — Zeiten, die nicht in Jira gebucht sind, per Dialog erfassen (`m`), bearbeiten und löschen (`ENTF`); gespeichert in SQLite, farblich markiert in Liste, Excel und PDF
 - **Planungsmodus** - Forecast für die nächsten Arbeitstage in Stundenzettel, Monats- und Jahresansicht (`f`), ohne Wochenenden und Feiertage, nur angezeigt und nie gespeichert
 - **Buchungsarten** - Tickets mit eigenem Faktor auf den Stundensatz, etwa Rufbereitschaft (25 %) oder Notfalleinsatz (200 %). Sie werden in Liste, Kalender, Jahresansicht und Export getrennt ausgewiesen und zählen nicht für Soll, Mehrarbeit und Jahreskontingent. Netto und Brutto bleiben die Rechnungssumme über alle Töpfe
@@ -126,6 +128,9 @@ Die Oberfläche bringt Retro-Themes mit. Jede Ansicht ist unten in mehreren davo
 - **Ticket-Details** — Enter/D zeigt Status, Typ, Bearbeiter, Komponenten im Log
 - **Ticket-Analyse** - Macht aus einem Ticket einen interaktiven Bericht: maßstabsgetreue Zeitachse des Lebenszyklus, Liegezeit je Status (Kalenderzeit gegen echte Arbeitszeit), Beteiligte, Kennzahlen wie Flow-Effizienz und erste Reaktion, dazu Befunde mit Beleg. Ergebnis ist eine einzelne HTML-Datei, die offline läuft (Taste `B`) Auffällig lange Liegezeiten werden rot markiert, verwandte Tickets zeigen ihren Titel, und der fertige Bericht öffnet sich gleich im Browser.
 - **Anonymisierung** — Daten per Tastendruck anonymisieren für sichere Screenshots
+- **Mehrere Jira-Zugänge** - Mit `W` zwischen Instanzen oder Kunden wechseln. Jeder Zugang hat eigenes Token, eigenen Cache, eigene manuelle Zeiten, eigenen Stundensatz, eigene Statuszuordnung und Merkliste
+- **Token im Schlüsselspeicher des Systems** - Windows-Anmeldeinformationen, macOS-Schlüsselbund oder Secret Service unter Linux. Gibt es keinen, bleibt das Token wie bisher in `settings.json`
+- **Ausgabe auf Deutsch oder Englisch** - Export und Ticket-Analyse können eine andere Sprache haben als die Oberfläche
 - **Worklog-Cache** — Abgeschlossene Monate gecached, Jahresansicht lädt sofort. Ein Neuladen (F5)
   gleicht ab statt zu überschreiben: Buchungen auf Tickets, die Jira inzwischen archiviert hat, bleiben im Cache
 - **Zweisprachige Oberfläche** — Deutsch/Englisch, umschaltbar via `--lang` oder Settings-Dialog
@@ -536,6 +541,10 @@ gewohnt ist, drückt weiter `S`.
 | Manuelle Zeit | `M` | `F8` oder `M` |
 | Daten anonymisieren | `A` | `F9` oder `A` |
 | Export | `E` | `F10` oder `E` |
+| Nächste Lücke | `N` | `N` |
+| Jira-Zugänge | `W` | `W` |
+| Laufender Monat | `0` | `0` |
+| Manuelle Zeit duplizieren | `Strg+D` | `Strg+D` |
 
 **Eine Ausnahme:** Das Log zieht von `L` auf `F4` beziehungsweise `Alt+L` um.
 `L` bedeutet in der Vim-Navigation "Spalte nach rechts", und eine Tastenbindung

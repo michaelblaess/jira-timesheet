@@ -11,7 +11,8 @@ import os
 from datetime import date
 from pathlib import Path
 
-from ticketprofiler_tui.models.export_column import ExportColumn, columns_for, default_columns
+from ticketprofiler_tui.i18n import t
+from ticketprofiler_tui.models.export_column import ExportColumn, columns_for, default_columns, heading
 from ticketprofiler_tui.models.export_format import MARKDOWN, suggested_name
 from ticketprofiler_tui.models.timesheet import Timesheet
 from ticketprofiler_tui.services.export_rows import entry_values, gap_values
@@ -137,16 +138,18 @@ class MarkdownExporter:
         """
 
         zeilen = [
-            "# Stundenzettel",
+            f"# {t('export.title')}",
             "",
-            f"- **Entwickler:** {timesheet.developer}",
-            f"- **Zeitraum:** {timesheet.date_from:%d.%m.%Y} - {timesheet.date_to:%d.%m.%Y}",
-            f"- **Gesamt:** {timesheet.total_hours:.2f} h",
+            f"- **{t('export.developer')}:** {timesheet.developer}",
+            f"- **{t('export.period')}:** {timesheet.date_from:%d.%m.%Y} - {timesheet.date_to:%d.%m.%Y}",
+            f"- **{t('export.total')}:** {timesheet.total_hours:.2f} h",
         ]
         if target_hours > 0:
             diff = timesheet.work_hours - target_hours
             vorzeichen = "+" if diff >= 0 else ""
-            zeilen.append(f"- **Soll:** {target_hours:.0f} h  |  **Differenz:** {vorzeichen}{diff:.2f} h")
+            zeilen.append(
+                f"- **{t('export.target')}:** {target_hours:.0f} h  |  **{t('export.difference')}:** {vorzeichen}{diff:.2f} h"
+            )
         zeilen.append("")
         return zeilen
 
@@ -166,7 +169,7 @@ class MarkdownExporter:
 
         trenner = ["---:" if c.key in _RIGHT_ALIGNED else "---" for c in self._columns]
         zeilen = [
-            self._row([c.label for c in self._columns]),
+            self._row([heading(c) for c in self._columns]),
             self._row(trenner, escape=False),
         ]
 

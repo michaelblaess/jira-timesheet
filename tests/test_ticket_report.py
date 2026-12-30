@@ -149,7 +149,7 @@ class TestLebenszyklus:
         )
         anhaenge = [ereignis for ereignis in life.events if ereignis.kind == "attachment"]
         assert len(anhaenge) == 1
-        assert anhaenge[0].text == "5 Anhaenge"
+        assert anhaenge[0].text == "5 Anhänge"
 
     def test_entfernte_verknuepfung_bleibt_sichtbar(self) -> None:
         life = lifecycle.from_raw(

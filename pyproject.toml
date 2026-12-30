@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ticketprofiler-tui"
-version = "1.29.2"
+version = "2.0.0"
 description = "Ticket insights and timesheets for Jira, in your terminal"
 requires-python = ">=3.12"
 license = "Apache-2.0"
@@ -18,6 +18,8 @@ dependencies = [
     "openpyxl>=3.1",
     "fpdf2>=2.7",
     "holidays>=0.40",
+    # Token im Schluesselspeicher des Betriebssystems statt im Klartext (MIT).
+    "keyring>=25.0",
     "textual-themes @ git+https://github.com/michaelblaess/textual-themes.git",
     "textual-widgets @ git+https://github.com/michaelblaess/textual-widgets.git",
     "textual-fspicker>=0.4.0",

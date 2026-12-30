@@ -281,6 +281,12 @@ class SettingsScreen(BaseSettingsScreen):
                 "user@example.com",
                 tooltip_key="settings.email_tip",
             )
+            keyring_box = Checkbox(
+                t("settings.use_keyring"), value=bool(self._settings.get("use_keyring", True)), id="set-use-keyring"
+            )
+            keyring_box.tooltip = t("settings.use_keyring_tip")
+            keyring_box.disabled = not Settings.secret_store().available
+            yield keyring_box
             legacy_on = bool(self._settings.get("use_legacy_api", False))
             budget_raw = self._settings.get("budget_field", "")
             budget_value = "" if budget_raw is None else str(budget_raw)
@@ -338,6 +344,14 @@ class SettingsScreen(BaseSettingsScreen):
 
         with TabPane(t("settings.tab_export"), id="settings-tab-export"), VerticalScroll():
             yield from self._text_row("settings.logo", "set-logo", "logo_path", "")
+            with Horizontal(classes="settings-row"):
+                yield Label(t("settings.export_language"))
+                yield Select[str](
+                    [(t("settings.export_language_ui"), ""), ("Deutsch", "de"), ("English", "en")],
+                    value=str(self._settings.get("export_language", "") or ""),
+                    allow_blank=False,
+                    id="set-export-language",
+                )
             yield Checkbox(
                 t("settings.target_export"),
                 value=bool(self._settings.get("show_target_hours_in_export", False)),
@@ -803,6 +817,8 @@ class SettingsScreen(BaseSettingsScreen):
         settings["proxy_url"] = self.query_one("#set-proxy-url", Input).value.strip()
         settings["logo_path"] = self.query_one("#set-logo", Input).value.strip()
 
+        settings["use_keyring"] = self.query_one("#set-use-keyring", Checkbox).value
+        settings["export_language"] = str(self.query_one("#set-export-language", Select).value)
         settings["show_target_hours_in_export"] = self.query_one("#set-target-export", Checkbox).value
         settings["show_ticket_links_in_export"] = self.query_one("#set-ticket-links-export", Checkbox).value
         settings["default_customer"] = self.query_one("#set-default-customer", Input).value.strip()

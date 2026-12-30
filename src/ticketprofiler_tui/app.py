@@ -38,15 +38,25 @@ from textual_widgets import (
 )
 
 from ticketprofiler_tui import __author__, __version__, __year__, keymap
-from ticketprofiler_tui.i18n import REDACTED_MONEY, current_language, format_eur, format_number, t
+from ticketprofiler_tui.i18n import REDACTED_MONEY, current_language, format_eur, format_number, t, use_language
 from ticketprofiler_tui.models.booking_category import BookingCategory, parse_categories, parse_ticket_categories
 from ticketprofiler_tui.models.export_column import parse_columns
 from ticketprofiler_tui.models.export_format import DEFAULT_FORMAT, format_for_path
+from ticketprofiler_tui.models.profiles import (
+    active_name,
+    add_profile,
+    profile_names,
+    remove_profile,
+    rename_profile,
+    switch_profile,
+)
 from ticketprofiler_tui.models.settings import Settings, normalize_color
 from ticketprofiler_tui.models.ticket_lifecycle import TicketLifecycleData
 from ticketprofiler_tui.models.timesheet import Timesheet, WorklogEntry
+from ticketprofiler_tui.screens.confirm_screen import ConfirmScreen
 from ticketprofiler_tui.screens.keymap_screen import KeymapScreen
 from ticketprofiler_tui.screens.manual_entry_screen import ManualEntryResult
+from ticketprofiler_tui.screens.profiles_screen import ProfileAction, ProfileChoice, ProfilesScreen
 from ticketprofiler_tui.services.anonymizer import FAKE_EMAIL, FAKE_HOST
 from ticketprofiler_tui.services.booking import BookingResolver
 from ticketprofiler_tui.services.cache_service import CacheService
@@ -204,7 +214,9 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         # wirkungslos, die Anwendung oeffnet dann weiter die echte Datei unter
         # ~/.ticketprofiler-tui. Ueber Settings.SETTINGS_DIR greift dagegen
         # dieselbe Umleitung wie fuer Einstellungen und Cache.
-        self._manual_entries = ManualEntryService(db_path=Settings.SETTINGS_DIR / "manual-entries.db")
+        self._manual_entries = ManualEntryService(
+            db_path=Settings.SETTINGS_DIR / "manual-entries.db", profile=self._settings.profile_id
+        )
         # Id des Eintrags, fuer den gerade die Loesch-Rueckfrage offen ist.
         self._pending_delete_id = 0
         # Zwischenspeicher zwischen Abruf und Speichern-Dialog der Ticket-Analyse.
@@ -433,6 +445,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self.query_one("#log-panel", LogPanel).add_class("-log-hidden")
             self.query_one("#log-splitter", HorizontalSplitter).add_class("-log-hidden")
 
+        self._show_profile_name()
         self._write_log(t("log.ready", shortcut=self._key_hint("refresh")))
         self._log_theme()
         self._apply_booking_categories()
@@ -753,8 +766,8 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
 
             if not force_refresh and self._fetched is not None and self._fetched[0] == source:
                 entries = list(self._fetched[1])
-            elif not force_refresh and CacheService.has_cache(m_year, m_month, self._settings.email):
-                entries = CacheService.load(m_year, m_month, self._settings.email)
+            elif not force_refresh and CacheService.has_cache(m_year, m_month, self._settings.cache_key):
+                entries = CacheService.load(m_year, m_month, self._settings.cache_key)
                 self._write_log(t("log.from_cache"))
             else:
                 entries = await client.get_worklogs(
@@ -885,6 +898,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         return (
             date_from,
             date_to,
+            settings.profile_id,
             settings.jira_host,
             settings.email,
             settings.use_legacy_api,
@@ -962,14 +976,15 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         from ticketprofiler_tui.services.ticket_report import build_report, write_report
 
         try:
-            report = build_report(
-                data.issue,
-                data.changelog,
-                data.comments,
-                f"{self._settings.jira_host.rstrip('/')}/browse",
-                titles=data.titles,
-            )
-            path = write_report(report, target)
+            with use_language(self._settings.export_language):
+                report = build_report(
+                    data.issue,
+                    data.changelog,
+                    data.comments,
+                    f"{self._settings.jira_host.rstrip('/')}/browse",
+                    titles=data.titles,
+                )
+                path = write_report(report, target)
         except Exception as exc:  # noqa: BLE001 - der Lauf darf nie unbemerkt scheitern
             self._write_log(f"[red]{type(exc).__name__}: {exc}[/red]")
             self.notify(f"{type(exc).__name__}: {exc}", severity="error")
@@ -996,10 +1011,12 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self.notify(t("notify.generate_first", shortcut=self._key_hint("refresh")), severity="warning")
             return
 
+        with use_language(self._settings.export_language):
+            default_file = suggested_filename(DEFAULT_FORMAT, self._timesheet)
         self.push_screen(
             ExportSaveScreen(
                 location=self._save_dialog_location(),
-                default_file=suggested_filename(DEFAULT_FORMAT, self._timesheet),
+                default_file=default_file,
                 start_format=DEFAULT_FORMAT,
             ),
             callback=self._do_export,
@@ -1082,19 +1099,113 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         try:
             from ticketprofiler_tui.services.exporters import build_exporter
 
-            missing, export_target_h = self._export_context()
-            path = build_exporter(export_format, self._settings).export(
-                self._timesheet,
-                missing_days=missing,
-                target_hours=export_target_h,
-                output_path=str(target),
-            )
+            with use_language(self._settings.export_language):
+                missing, export_target_h = self._export_context()
+                path = build_exporter(export_format, self._settings).export(
+                    self._timesheet,
+                    missing_days=missing,
+                    target_hours=export_target_h,
+                    output_path=str(target),
+                )
             self._last_export_dir = str(target.parent)
             self._write_log(t("log.export_saved", format=name, link=self.link_markup(path, path)))
             self.notify(t("notify.export_saved", format=name, path=path))
         except Exception as exc:
             self._write_log(t("log.export_error", format=name, error=exc))
             self.notify(t("notify.export_error", error=exc), severity="error")
+
+    def action_profiles(self) -> None:
+        """Oeffnet die Liste der Jira-Zugaenge."""
+        if self._anonymized:
+            # Die Liste besteht nur aus Kunden- und Rechnernamen.
+            self.notify(t("profiles.not_anonymized"), severity="warning")
+            return
+        self.push_screen(
+            ProfilesScreen(profile_names(self._settings), self._settings.profile_id),
+            callback=self._on_profile_chosen,
+        )
+
+    def _on_profile_chosen(self, choice: ProfileChoice | None) -> None:
+        """Fuehrt aus, was im Dialog der Zugaenge gewaehlt wurde."""
+        if choice is None:
+            return
+        settings = self._settings
+        if choice.action is ProfileAction.RENAME:
+            rename_profile(settings, choice.profile_id, choice.name)
+            settings.save()
+            self._show_profile_name()
+        elif choice.action is ProfileAction.REMOVE:
+            name = dict(profile_names(settings)).get(choice.profile_id, "")
+            self.push_screen(
+                ConfirmScreen(
+                    t("confirm.remove_profile", name=name),
+                    title=t("confirm.remove_profile_title"),
+                    ok_label=t("profiles.remove"),
+                ),
+                callback=lambda confirmed: self._remove_profile(choice.profile_id) if confirmed else None,
+            )
+        elif choice.action is ProfileAction.ADD:
+            self._switch_profile(add_profile(settings, choice.name))
+            self.action_show_settings()
+        else:
+            self._switch_profile(choice.profile_id)
+
+    def _remove_profile(self, profile_id: str) -> None:
+        """Entfernt einen Zugang samt Token. Cache und manuelle Zeiten bleiben liegen."""
+        if remove_profile(self._settings, profile_id):
+            self._settings.forget_secrets(profile_id)
+            self._settings.save()
+
+    def _switch_profile(self, profile_id: str) -> None:
+        """Wechselt den Zugang und raeumt alles weg, was vom alten geladen ist."""
+        # Zuerst: ein laufender Jahresabruf schriebe seine Monate sonst in den
+        # Cache des neuen Zugangs.
+        self.workers.cancel_all()
+        if self._month_timer is not None:
+            self._month_timer.stop()
+            self._month_timer = None
+        if not switch_profile(self._settings, profile_id):
+            return
+        self._settings.save()
+        self._manual_entries.profile = self._settings.profile_id
+        self._timesheet = None
+        self._missing_days = []
+        self._fetched = None
+        self._team_guest = None
+        self._real_new = None
+        self._new_loaded = False
+        self.query_one("#timesheet-table", TimesheetTable).clear_table()
+        self.query_one("#calendar-view", CalendarView).clear_calendar()
+        self.query_one("#summary-panel", SummaryPanel).clear()
+        for widget in (
+            self.query_one("#timesheet-table", TimesheetTable),
+            self.query_one("#calendar-view", CalendarView),
+        ):
+            widget.set_work_context(self._settings.hours_per_day, self._settings.jira_host)
+        self._board_widget(MODE_TEAM).clear_guest()
+        self._board_widget(MODE_TEAM).set_members(self._member_names())
+        self._new_panel().set_members(self._member_names())
+        self._new_panel().show_message(t("board.loading"))
+        self._apply_manual_marking()
+        self._invalidate_year()
+        self._year_panel().show_message("")
+        self._show_profile_name()
+        self.query_one("#config-panel", ConfigPanel).refresh_display()
+        self._write_log(t("log.profile_switched", name=active_name(self._settings)))
+        self._invalidate_boards()
+        self.refresh_bindings()
+        if not self._settings_complete():
+            return
+        self._generate(force_refresh=False, background=self._active_tab() not in _TIMESHEET_TABS)
+        if self._active_tab() == "tab-year":
+            self._ensure_year()
+        elif self._active_tab() == "tab-new":
+            self._ensure_new()
+
+    def _show_profile_name(self) -> None:
+        """Nennt den aktiven Zugang im Kopf, sobald es mehr als einen gibt."""
+        name = active_name(self._settings) if self._settings.profiles and not self._anonymized else ""
+        self.query_one("#config-panel", ConfigPanel).set_profile_name(name)
 
     def action_show_settings(self) -> None:
         """Oeffnet den Settings-Dialog."""
@@ -1342,7 +1453,10 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         )
 
     def on_timesheet_table_entry_selected(self, event: TimesheetTable.EntrySelected) -> None:
-        """Enter auf einer Zeile — zeigt Details."""
+        """Enter auf einer Zeile: Details, auf einer Zeile ohne Buchung die Erfassung."""
+        if event.entry is None:
+            self.action_manual_entry()
+            return
         self._show_entry_details(event.entry)
 
     def action_show_details(self) -> None:
@@ -1426,6 +1540,13 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         if entry.entry_id > 0:
             saved = self._manual_entries.update(entry)
             message = t("log.manual_updated", ticket=entry.ticket or entry.summary)
+        elif result.until is not None:
+            days = self._manual_days(entry, result.until)
+            if not days:
+                self.notify(t("notify.manual_no_days"), severity="warning")
+                return
+            saved = bool(self._manual_entries.add_many([dataclasses.replace(entry, entry_date=day) for day in days]))
+            message = t("log.manual_added_many", ticket=entry.ticket or entry.summary, count=len(days))
         else:
             saved = self._manual_entries.add(entry) > 0
             message = t("log.manual_added", ticket=entry.ticket or entry.summary)
@@ -1437,6 +1558,40 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         self._write_log(message)
         self.notify(message)
         self._reload_after_manual_change()
+
+    def _manual_days(self, entry: ManualEntry, until: date) -> list[date]:
+        """Die Tage einer Erfassung ueber mehrere Tage.
+
+        Normale Arbeit nur an Arbeitstagen. Eine Buchungsart wie Rufbereitschaft
+        zaehlt jeden Kalendertag, wie in der Planung.
+        """
+        calendar = HolidayService(self._settings.federal_state)
+        span = (entry.entry_date + timedelta(days=offset) for offset in range((until - entry.entry_date).days + 1))
+        return [day for day in span if entry.category or calendar.is_workday(day)]
+
+    def _duplicate_manual(self, entry: WorklogEntry) -> None:
+        """Oeffnet den Dialog mit einem vorhandenen Eintrag als Vorlage, am naechsten Arbeitstag."""
+        template = self._manual_entries.get(entry.manual_id)
+        if template is None:
+            return
+        calendar = HolidayService(self._settings.federal_state)
+        day = template.entry_date + timedelta(days=1)
+        while not calendar.is_workday(day):
+            day += timedelta(days=1)
+        self._open_manual_dialog(existing=dataclasses.replace(template, entry_id=0, entry_date=day), default_date=day)
+
+    def action_duplicate_manual(self) -> None:
+        """Dupliziert den manuellen Eintrag unter dem Cursor."""
+        entry = self._cursor_entry()
+        if entry is None or not entry.manual or entry.manual_id <= 0:
+            self.notify(t("notify.manual_select_first"), severity="warning")
+            return
+        self._duplicate_manual(entry)
+
+    def action_next_gap(self) -> None:
+        """Springt zum naechsten Arbeitstag ohne Buchung, Enter erfasst dort."""
+        if self.query_one("#timesheet-table", TimesheetTable).next_gap() is None:
+            self.notify(t("notify.no_gap"))
 
     def action_delete_manual(self) -> None:
         """Fragt nach und loescht dann den manuellen Eintrag unter dem Cursor."""
@@ -1457,7 +1612,6 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                 Der Eintrag - fuer die Beschriftung der Rueckfrage. Kann aus der
                 Tabelle (WorklogEntry) oder aus dem Dialog (ManualEntry) kommen.
         """
-        from ticketprofiler_tui.screens.confirm_screen import ConfirmScreen
 
         if entry_id <= 0:
             return
@@ -1519,6 +1673,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             ContextMenuItem.separator(),
             ContextMenuItem("manual_new", t("menu.manual_new"), enabled=event.entry_date is not None),
             ContextMenuItem("manual_edit", t("menu.manual_edit"), enabled=is_manual),
+            ContextMenuItem("manual_duplicate", t("menu.manual_duplicate"), enabled=is_manual),
             ContextMenuItem("manual_delete", t("menu.manual_delete"), enabled=is_manual),
         ]
 
@@ -1548,6 +1703,8 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             self._open_manual_dialog(existing=None, default_date=entry_date)
         elif action == "manual_edit" and entry is not None:
             self._open_manual_dialog(existing=self._manual_entries.get(entry.manual_id), default_date=entry.date)
+        elif action == "manual_duplicate" and entry is not None:
+            self._duplicate_manual(entry)
         elif action == "manual_delete" and entry is not None:
             self._confirm_delete_manual(entry.manual_id, entry)
 
@@ -1941,8 +2098,8 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
                     continue
 
                 # Cache pruefen fuer abgeschlossene Monate
-                if not force_refresh and CacheService.has_cache(year, month, self._settings.email):
-                    entries = CacheService.load(year, month, self._settings.email)
+                if not force_refresh and CacheService.has_cache(year, month, self._settings.cache_key):
+                    entries = CacheService.load(year, month, self._settings.cache_key)
                     cached_count += 1
                     source = t("source.cache")
                 else:
@@ -2050,6 +2207,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
 
         self._anonymized = not self._anonymized
         self._restore_subtitle()
+        self._show_profile_name()
         self._refresh_boards_anonymization()
         with contextlib.suppress(Exception):
             self._new_panel().set_display(self._display_new if self._anonymized else None)
@@ -2116,7 +2274,6 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
 
     def action_reset_cache(self) -> None:
         """Fragt nach und verschiebt den Worklog-Cache dann in den Papierkorb."""
-        from ticketprofiler_tui.screens.confirm_screen import ConfirmScreen
         from ticketprofiler_tui.services import cache_service
 
         if not cache_service.CACHE_DIR.is_dir():
@@ -2874,7 +3031,9 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         # Zeile der (unsichtbaren) Liste - eine Taste, die etwas mit einer nicht
         # sichtbaren Zeile macht, ist aber keine Hilfe, sondern eine Falle.
         on_list = self._active_tab() == "tab-list"
-        if action == "delete_manual":
+        if action == "next_gap":
+            return True if on_list and self._timesheet is not None else None
+        if action in ("delete_manual", "duplicate_manual"):
             if not on_list:
                 return None
             entry = self._cursor_entry()
@@ -2947,7 +3106,7 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
         Returns:
             Die Eintraege samt der aus dem Cache geretteten.
         """
-        result = await reconcile(entries, first, last, self._settings.email, client.is_issue_visible)
+        result = await reconcile(entries, first, last, self._settings.cache_key, client.is_issue_visible)
         for rescue in result.rescued:
             self._write_log(
                 t(
@@ -3001,6 +3160,8 @@ class TicketProfilerApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
             fake_domain = FAKE_HOST.split("://", 1)[-1]
             if host_domain:
                 masked = masked.replace(host_domain, fake_domain)
+        for _, profile in profile_names(self._settings):
+            masked = masked.replace(profile, "TicketProfiler")
         for name in sorted(self._member_names(), key=len, reverse=True):
             masked = masked.replace(name, self._display_person(name))
         for board in self._real_boards.values():

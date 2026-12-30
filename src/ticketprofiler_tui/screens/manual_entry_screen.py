@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from textual import on
 from textual.app import ComposeResult
@@ -19,6 +19,9 @@ from ticketprofiler_tui.models.booking_category import BookingCategory
 from ticketprofiler_tui.services.duration import format_hours, parse_hours
 from ticketprofiler_tui.services.manual_entry_service import ManualEntry
 
+# Laengster Zeitraum, der sich auf einmal erfassen laesst.
+MAX_RANGE_DAYS = 92
+
 
 @dataclass
 class ManualEntryResult:
@@ -26,6 +29,8 @@ class ManualEntryResult:
 
     entry: ManualEntry
     delete: bool = False
+    # Letzter Tag, wenn die Zeit fuer mehrere Tage gelten soll.
+    until: date | None = None
 
 
 class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
@@ -55,7 +60,7 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
 
     ManualEntryScreen #manual-fields {
         height: auto;
-        max-height: 90%;
+        max-height: 70%;
     }
 
     ManualEntryScreen .manual-row {
@@ -110,7 +115,8 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
     ) -> None:
         super().__init__()
         self._entry = entry
-        self._is_edit = entry is not None
+        # Ein Eintrag ohne Id ist eine Vorlage zum Duplizieren.
+        self._is_edit = entry is not None and entry.entry_id > 0
         self._customers = list(customers or [])
         self._categories = list(categories or [])
         # Leer = normale Arbeit.
@@ -136,8 +142,12 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
             with VerticalScroll(id="manual-fields"):
                 with Horizontal(classes="manual-row", id="manual-date-row"):
                     yield Label(t("manual.date"))
-                    yield Input(value=f"{self._date:%d.%m.%Y}", placeholder="TT.MM.JJJJ", id="manual-date")
+                    yield Input(value=f"{self._date:%d.%m.%Y}", placeholder=t("manual.date_ph"), id="manual-date")
                     yield Button(t("manual.pick_date"), id="manual-pick-date")
+                if not self._is_edit:
+                    with Horizontal(classes="manual-row"):
+                        yield Label(t("manual.until"))
+                        yield Input(placeholder=t("manual.until_ph"), id="manual-until")
                 with Horizontal(classes="manual-row"):
                     yield Label(t("manual.ticket"))
                     yield Input(value=self._ticket, id="manual-ticket")
@@ -166,7 +176,8 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
                 with Horizontal(classes="manual-row"):
                     yield Label(t("manual.hours"))
                     yield Input(value=self._hours_text, placeholder=t("manual.hours_ph"), id="manual-hours")
-                yield Static("", id="manual-error")
+            # Ausserhalb der scrollenden Felder, sonst sieht man die Meldung nicht.
+            yield Static("", id="manual-error")
             with Horizontal(id="manual-buttons"):
                 yield Button(t("common.btn_save"), variant="primary", id="manual-save")
                 # Loeschen gibt es nur beim Bearbeiten - beim Anlegen waere es sinnlos.
@@ -227,6 +238,13 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
             self._show_error(t("manual.err_date"))
             return
 
+        until: date | None = None
+        if not self._is_edit and self.query_one("#manual-until", Input).value.strip():
+            until = self._read_date("manual-until")
+            if until is None or not entry_date <= until <= entry_date + timedelta(days=MAX_RANGE_DAYS):
+                self._show_error(t("manual.err_until", days=MAX_RANGE_DAYS))
+                return
+
         hours = parse_hours(self.query_one("#manual-hours", Input).value)
         if hours is None or hours <= 0:
             self._show_error(t("manual.err_hours"))
@@ -248,7 +266,8 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
                     customer=self._selected_customer(),
                     hours=hours,
                     category=self._selected_category(),
-                )
+                ),
+                until=until,
             )
         )
 
@@ -287,9 +306,9 @@ class ManualEntryScreen(ModalScreen[ManualEntryResult | None]):
         value = self.query_one("#manual-customer", Select).value
         return str(value) if isinstance(value, str) else ""
 
-    def _read_date(self) -> date | None:
+    def _read_date(self, widget_id: str = "manual-date") -> date | None:
         """Liest das Datumsfeld. Akzeptiert TT.MM.JJJJ und ISO."""
-        raw = self.query_one("#manual-date", Input).value.strip()
+        raw = self.query_one(f"#{widget_id}", Input).value.strip()
         if not raw:
             return None
         for parser in (self._parse_german_date, date.fromisoformat):

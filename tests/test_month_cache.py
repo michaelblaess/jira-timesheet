@@ -147,7 +147,9 @@ class TestF5InDerTui:
         async def unsichtbar(_key: str) -> bool | None:
             return False
 
-        app = SimpleNamespace(settings=None, _settings=SimpleNamespace(email=MAIL), _write_log=protokoll.append)
+        app = SimpleNamespace(
+            settings=None, _settings=SimpleNamespace(email=MAIL, cache_key=MAIL), _write_log=protokoll.append
+        )
         client = SimpleNamespace(is_issue_visible=unsichtbar)
         eintraege = asyncio.run(
             TicketProfilerApp._reconcile_with_cache(

@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
+from ticketprofiler_tui.i18n import t
+
 
 @dataclass(frozen=True)
 class ExportFormat:
@@ -118,7 +120,7 @@ def suggested_name(target: ExportFormat, date_from: date, date_to: date, now: da
     """
 
     stempel = now if now is not None else datetime.now()
-    return f"Stundenzettel_{date_from:%Y-%m-%d}_{date_to:%Y-%m-%d}_{stempel:%Y%m%d_%H%M%S}{target.suffix}"
+    return f"{t('export.file_prefix')}_{date_from:%Y-%m-%d}_{date_to:%Y-%m-%d}_{stempel:%Y%m%d_%H%M%S}{target.suffix}"
 
 
 def swap_suffix(filename: str, target: ExportFormat) -> str:

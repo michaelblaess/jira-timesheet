@@ -24,6 +24,7 @@
 
 > **TicketProfiler was called jira-timesheet until version 1.29.** Settings, cache and manual entries are
 > copied from `~/.jira-timesheet` on first start, the old folder stays as a backup.
+> It still contains the token in plain text - delete it once everything works.
 
 > **Disclaimer:** This project is **not** developed, supported, or authorized by Atlassian. "Jira" and "Atlassian" are registered trademarks of [Atlassian Corporation](https://www.atlassian.com/). This tool uses the public Jira REST API and is not affiliated with Atlassian.
 
@@ -104,6 +105,7 @@ The interface ships with retro themes. Every view is shown below across a range 
 - **List view** — Tabular with calendar week, weekday, day groups, target/actual hours
 - **Search / filter** — Live filter by ticket ID or description (`/` to focus, history with dropdown)
 - **Resizable columns** — Drag the divider in the column header; double-click resets it, widths are persisted. Otherwise the description column fills the remaining width automatically
+- **Fill gaps quickly** - `N` jumps to the next working day without a booking, `Enter` records time there. A manual entry can cover several working days at once or be duplicated with `Ctrl+D`
 - **Manual time tracking** — Record time that is not booked in Jira via a dialog (`m`), edit and delete it (`DEL`); stored in SQLite, colour-marked in the list, Excel and PDF
 - **Planning mode** - Forecast for the coming workdays in timesheet, month and year view (`f`), skipping weekends and holidays, only displayed and never saved
 - **Booking types** - Tickets with their own factor on the hourly rate, such as on-call duty (25 %) or emergency work (200 %). They are shown separately in list, calendar, year view and export and do not count towards target hours, overtime and the yearly quota. Net and gross remain the invoice total across all budgets
@@ -126,6 +128,9 @@ The interface ships with retro themes. Every view is shown below across a range 
 - **Ticket details** — Enter/D shows status, type, assignee, components in the log
 - **Ticket analysis** - Turns any ticket into an interactive report: a true-to-scale timeline of its life cycle, waiting time per status (calendar time versus actual working hours), the people involved, key figures such as flow efficiency and first response, plus findings with evidence. The result is a single HTML file that works offline (key `B`) Unusually long waiting times are marked in red, related tickets show their title, and the finished report opens straight in the browser.
 - **Anonymization** — Anonymize data with a keypress for safe screenshots
+- **Several Jira accounts** - Switch between instances or customers with `W`. Each account keeps its own token, cache, manual entries, hourly rate, status mapping and team list
+- **Token in the system's key store** - Windows Credential Manager, macOS Keychain or Secret Service on Linux. Where none is available, the token stays in `settings.json` as before
+- **English or German output** - Export and ticket analysis can use a different language than the interface
 - **Worklog cache** — Completed months cached, year view loads instantly. A refresh (F5) reconciles
   instead of overwriting: worklogs on tickets that Jira has archived since stay in the cache
 - **Bilingual UI** — German/English, switchable via `--lang` or the settings dialog
@@ -527,6 +532,10 @@ used to `S`, keep pressing `S`.
 | Manual time entry | `M` | `F8` or `M` |
 | Anonymize data | `A` | `F9` or `A` |
 | Export | `E` | `F10` or `E` |
+| Next gap | `N` | `N` |
+| Jira accounts | `W` | `W` |
+| Current month | `0` | `0` |
+| Duplicate manual entry | `Ctrl+D` | `Ctrl+D` |
 
 **One exception:** the log moves from `L` to `F4` respectively `Alt+L`. In vim
 navigation `L` means "column right", and a binding on the widget shadows the

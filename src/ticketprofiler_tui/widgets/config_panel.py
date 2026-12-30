@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date, timedelta
 from typing import Any
 
+from textual.css.query import NoMatches
 from textual.message import Message
+from textual.widgets import Static
 from textual_widgets import InfoHeader, InfoItem
 
 from ticketprofiler_tui.i18n import t
@@ -110,6 +113,14 @@ class ConfigPanel(InfoHeader):
         self._date_from = prev_last.replace(day=1)
         self._date_to = prev_last
         self._after_month_change()
+
+    def set_profile_name(self, name: str) -> None:
+        """Schreibt den Namen des Zugangs in die Titelzeile, leer zeigt nur den Titel."""
+        # Die Titelzeile liest Markup, auch beim Auf- und Zuklappen.
+        plain = name.replace("[", "(").replace("]", ")")
+        self._title = f"{t('config.title')} - {plain}" if plain else t("config.title")
+        with contextlib.suppress(NoMatches):
+            self.query_one("#info-title", Static).update(self._title_text())
 
     def current_month(self) -> None:
         """Springt auf den laufenden Monat, sofern er nicht schon eingestellt ist."""

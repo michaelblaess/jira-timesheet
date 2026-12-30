@@ -9,10 +9,12 @@ from pathlib import Path
 
 from fpdf import FPDF
 
+from ticketprofiler_tui.i18n import t
 from ticketprofiler_tui.models.export_column import (
     ExportColumn,
     columns_for,
     default_columns,
+    heading,
     pdf_column_widths,
 )
 from ticketprofiler_tui.models.export_format import PDF, suggested_name
@@ -186,22 +188,22 @@ class PdfExporter:
         pdf.set_y(10)
         pdf.set_x(55)
         pdf.set_font(*self._font("B", 16))
-        pdf.cell(0, 10, "Stundenzettel", new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(0, 10, t("export.title"), new_x="LMARGIN", new_y="NEXT")
 
         pdf.ln(4)
         pdf.set_font(*self._font("B", 10))
-        pdf.cell(30, 6, "Entwickler:", new_x="END")
+        pdf.cell(30, 6, f"{t('export.developer')}:", new_x="END")
         pdf.set_font(*self._font("", 10))
         pdf.cell(0, 6, ts.developer, new_x="LMARGIN", new_y="NEXT")
 
         pdf.set_font(*self._font("B", 10))
-        pdf.cell(30, 6, "Zeitraum:", new_x="END")
+        pdf.cell(30, 6, f"{t('export.period')}:", new_x="END")
         pdf.set_font(*self._font("", 10))
         date_range = f"{ts.date_from:%d.%m.%Y} - {ts.date_to:%d.%m.%Y}"
         pdf.cell(80, 6, date_range, new_x="END")
 
         pdf.set_font(*self._font("B", 10))
-        pdf.cell(25, 6, "Gesamt (h):", new_x="END")
+        pdf.cell(25, 6, f"{t('export.total')} (h):", new_x="END")
         pdf.cell(20, 6, f"{ts.total_hours:.2f}", new_x="LMARGIN", new_y="NEXT")
 
         if target_hours > 0:
@@ -210,7 +212,11 @@ class PdfExporter:
             diff = ts.work_hours - target_hours
             diff_sign = "+" if diff >= 0 else ""
             pdf.cell(
-                0, 5, f"Soll: {target_hours:.0f}h  |  Differenz: {diff_sign}{diff:.2f}h", new_x="LMARGIN", new_y="NEXT"
+                0,
+                5,
+                f"{t('export.target')}: {target_hours:.0f}h  |  {t('export.difference')}: {diff_sign}{diff:.2f}h",
+                new_x="LMARGIN",
+                new_y="NEXT",
             )
 
         pdf.ln(4)
@@ -324,7 +330,7 @@ class PdfExporter:
         for column, width in zip(self._columns, self._widths, strict=False):
             pdf.set_xy(x, y)
             align = "R" if column.key in self._right_aligned else "L"
-            pdf.cell(width, 6, f" {column.label}", border=1, fill=True, align=align)
+            pdf.cell(width, 6, f" {heading(column)}", border=1, fill=True, align=align)
             x += width
         pdf.set_xy(left, y + 6)
 
@@ -338,8 +344,8 @@ class PdfExporter:
 
         pdf.set_font(*self._font("", 9))
         pdf.set_x(55)
-        pdf.cell(40, 6, "bestätigt am:", new_x="END")
-        pdf.cell(0, 6, "Projektleiter (Blockschrift, Unterschrift)", new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(40, 6, t("export.confirmed"), new_x="END")
+        pdf.cell(0, 6, t("export.signature"), new_x="LMARGIN", new_y="NEXT")
 
     def _write_row(
         self,

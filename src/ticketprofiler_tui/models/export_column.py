@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ticketprofiler_tui.i18n import t
+
 # Schluessel der Beschreibungs-Spalte. Sie ist die Flex-Spalte und bekommt die
 # Breite, die die uebrigen aktiven Spalten uebrig lassen.
 DESCRIPTION_KEY = "description"
@@ -76,6 +78,11 @@ def default_label(key: str) -> str:
     """Standard-Bezeichnung einer Spalte, leer bei unbekanntem Schluessel."""
     entry = _DEFAULTS_BY_KEY.get(key)
     return entry.label if entry is not None else ""
+
+
+def heading(column: ExportColumn) -> str:
+    """Spaltenkopf im Export: die eigene Bezeichnung, sonst die Vorgabe in der geladenen Sprache."""
+    return t(f"export.column.{column.key}") if column.label == default_label(column.key) else column.label
 
 
 def excel_width(key: str) -> float:

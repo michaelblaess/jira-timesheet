@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -9,7 +10,7 @@ import shutil
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from ticketprofiler_tui.models.atomic_file import write_text_atomic
 from ticketprofiler_tui.models.booking_category import (
@@ -19,6 +20,7 @@ from ticketprofiler_tui.models.booking_category import (
     parse_ticket_categories,
 )
 from ticketprofiler_tui.models.export_column import ExportColumn, default_columns, parse_columns
+from ticketprofiler_tui.models.secret_store import SecretStore, SecretStoreError
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +121,8 @@ class Settings:
     hours_per_day: float = 8.0
     max_yearly_hours: float = 1720.0
     show_target_hours_in_export: bool = False
+    # Sprache von Export und Ticket-Bericht, leer = wie die Oberflaeche.
+    export_language: str = ""
     show_ticket_links_in_export: bool = False
     hourly_rate: float = 0.0
     vat_rate: float = 19.0
@@ -187,6 +191,15 @@ class Settings:
     # gegen den Stil - siehe textual_widgets.keymap.resolve_keymap.
     keymap_custom: dict[str, list[str]] = field(default_factory=dict)
 
+    # --- Mehrere Zugaenge ---------------------------------------------
+    # Der aktive steht in den Feldern oben, die uebrigen hier, siehe
+    # models.profiles. Die leere Kennung gehoert dem ersten Zugang.
+    profile_id: str = ""
+    profile_name: str = ""
+    profiles: list[dict[str, Any]] = field(default_factory=list)
+    # Token und Kennwoerter in den Schluesselspeicher des Systems legen.
+    use_keyring: bool = True
+
     # --- Mein Team ----------------------------------------------------
     # Die Merkliste in ihrer Speicherform, so wie services.team sie liest.
     # Bewusst als rohe Abbildungen und nicht als TeamMember: die
@@ -218,6 +231,7 @@ class Settings:
         "hours_per_day",
         "max_yearly_hours",
         "show_target_hours_in_export",
+        "export_language",
         "show_ticket_links_in_export",
         "hourly_rate",
         "vat_rate",
@@ -256,7 +270,34 @@ class Settings:
         "client_cert",
         "client_key",
         "client_key_password",
+        "profile_id",
+        "profile_name",
+        "profiles",
+        "use_keyring",
     )
+
+    # Diese Felder landen im Schluesselspeicher statt in der Datei.
+    _SECRET_FIELDS = ("jira_token", "client_key_password")
+    _store: ClassVar[SecretStore | None] = None
+    # Geheimnisse, die sich beim Laden nicht lesen liessen. Sie duerfen beim
+    # Speichern nicht als "geleert" gelten.
+    _unreadable: ClassVar[set[str]] = set()
+
+    @property
+    def cache_key(self) -> str:
+        """Schluessel des Worklog-Caches: je Konto und Zugang ein eigener."""
+        return f"{self.email}_{self.profile_id}" if self.profile_id else self.email
+
+    @classmethod
+    def secret_store(cls) -> SecretStore:
+        """Der Schluesselspeicher, beim ersten Zugriff geoeffnet."""
+        if cls._store is None:
+            cls._store = SecretStore()
+        return cls._store
+
+    @staticmethod
+    def _secret_name(profile_id: str, field_name: str) -> str:
+        return f"{profile_id or 'default'}:{field_name}"
 
     def to_dict(self) -> dict[str, object]:
         """Konvertiert die Einstellungen in ein Dictionary fuer JSON."""
@@ -283,6 +324,7 @@ class Settings:
             if not isinstance(data, dict):
                 raise ValueError("kein JSON-Objekt")
             data = Settings._drop_wrong_types(data)
+            Settings._fill_secrets(data)
             settings = Settings(
                 theme=data.get("theme", "textual-dark"),
                 language=data.get("language", "de"),
@@ -300,6 +342,7 @@ class Settings:
                 hours_per_day=data.get("hours_per_day", 8.0),
                 max_yearly_hours=data.get("max_yearly_hours", 1720.0),
                 show_target_hours_in_export=data.get("show_target_hours_in_export", False),
+                export_language=str(data.get("export_language", "") or ""),
                 show_ticket_links_in_export=data.get("show_ticket_links_in_export", False),
                 hourly_rate=data.get("hourly_rate", 0.0),
                 vat_rate=data.get("vat_rate", 19.0),
@@ -338,6 +381,10 @@ class Settings:
                 client_cert=str(data.get("client_cert", "") or ""),
                 client_key=str(data.get("client_key", "") or ""),
                 client_key_password=str(data.get("client_key_password", "") or ""),
+                profile_id=str(data.get("profile_id", "") or ""),
+                profile_name=str(data.get("profile_name", "") or ""),
+                profiles=Settings._parse_profiles(data.get("profiles")),
+                use_keyring=bool(data.get("use_keyring", True)),
             )
         except Exception as exc:
             logger.warning("Settings konnten nicht geladen werden: %s", exc)
@@ -386,6 +433,84 @@ class Settings:
                     pass
             logger.warning("Einstellung %s hat einen unbrauchbaren Wert, es gilt die Vorgabe", name)
         return result
+
+    @staticmethod
+    def _parse_profiles(raw: object) -> list[dict[str, Any]]:
+        """Liest die uebrigen Zugaenge defensiv, fehlende Felder kommen aus der Vorgabe."""
+        if not isinstance(raw, list):
+            return []
+        defaults = Settings().to_dict()
+        result: list[dict[str, Any]] = []
+        for item in raw:
+            if not isinstance(item, dict) or not isinstance(item.get("profile_id"), str):
+                continue
+            entry = {key: value for key, value in defaults.items() if key in item}
+            entry.update(Settings._drop_wrong_types(item))
+            entry["ticket_categories"] = parse_ticket_categories(item.get("ticket_categories"))
+            entry["team_members"] = Settings._parse_team(item.get("team_members"))
+            entry.setdefault("profile_name", "")
+            result.append(entry)
+        return result
+
+    @staticmethod
+    def _secret_holders(data: dict[str, Any]) -> list[dict[str, Any]]:
+        """Die Abbildungen, die Geheimnisse tragen: der aktive Zugang und alle uebrigen."""
+        others = data.get("profiles")
+        return [data, *(entry for entry in others if isinstance(entry, dict))] if isinstance(others, list) else [data]
+
+    @staticmethod
+    def _fill_secrets(data: dict[str, Any]) -> None:
+        """Holt Token und Kennwoerter aus dem Schluesselspeicher in die geladenen Daten.
+
+        In der Datei steht je Geheimnis nur der Vermerk, dass es dort liegt.
+        """
+        Settings._unreadable = set()
+        for holder in Settings._secret_holders(data):
+            for field_name in holder.pop("secrets_in_keyring", None) or []:
+                name = Settings._secret_name(str(holder.get("profile_id", "") or ""), str(field_name))
+                try:
+                    holder[str(field_name)] = Settings.secret_store().read(name)
+                except SecretStoreError as exc:
+                    logger.warning("Schluesselspeicher nicht lesbar (%s): %s", name, exc)
+                    Settings._unreadable.add(name)
+
+    @staticmethod
+    def _extract_secrets(data: dict[str, Any], use_keyring: bool) -> None:
+        """Verschiebt Token und Kennwoerter vor dem Schreiben in den Schluesselspeicher.
+
+        Klappt das nicht, bleiben sie in der Datei - ein verlorener Zugang waere
+        schlimmer als der bisherige Zustand.
+        """
+        store = Settings.secret_store()
+        if not store.available and not Settings._unreadable:
+            return
+        for holder in Settings._secret_holders(data):
+            stored: list[str] = []
+            for field_name in Settings._SECRET_FIELDS:
+                name = Settings._secret_name(str(holder.get("profile_id", "") or ""), field_name)
+                value = str(holder.get(field_name, "") or "")
+                if not value and name in Settings._unreadable:
+                    stored.append(field_name)
+                    continue
+                if not store.available:
+                    continue
+                try:
+                    store.write(name, value if use_keyring else "")
+                except SecretStoreError as exc:
+                    logger.warning("Schluesselspeicher nicht beschreibbar (%s): %s", name, exc)
+                    continue
+                if value and use_keyring:
+                    holder[field_name] = ""
+                    stored.append(field_name)
+            if stored:
+                holder["secrets_in_keyring"] = stored
+
+    @staticmethod
+    def forget_secrets(profile_id: str) -> None:
+        """Loescht Token und Kennwort eines entfernten Zugangs aus dem Schluesselspeicher."""
+        for field_name in Settings._SECRET_FIELDS:
+            with contextlib.suppress(SecretStoreError):
+                Settings.secret_store().write(Settings._secret_name(profile_id, field_name), "")
 
     @staticmethod
     def _keep_broken_file() -> None:
@@ -521,6 +646,9 @@ class Settings:
             Settings.SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
             # Token und Stunden gehen andere Benutzer des Rechners nichts an (wirkt auf Linux und macOS)
             Settings.SETTINGS_DIR.chmod(0o700)
-            write_text_atomic(Settings.SETTINGS_FILE, json.dumps(self.to_dict(), indent=2, ensure_ascii=False))
+            data = self.to_dict()
+            data["profiles"] = [dict(entry) for entry in self.profiles]
+            Settings._extract_secrets(data, self.use_keyring)
+            write_text_atomic(Settings.SETTINGS_FILE, json.dumps(data, indent=2, ensure_ascii=False))
         except Exception as exc:
             logger.warning("Settings konnten nicht gespeichert werden: %s", exc)

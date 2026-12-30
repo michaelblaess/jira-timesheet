@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from importlib import resources
 
 logger = logging.getLogger(__name__)
@@ -54,6 +56,28 @@ def load_locale(lang: str) -> None:
         logger.exception("Fehler beim Laden der Sprachdatei '%s'", lang)
         _strings = {}
         _current_lang = lang
+
+
+@contextmanager
+def use_language(lang: str) -> Iterator[None]:
+    """Wechselt die Sprache fuer die Dauer eines Blocks, etwa fuer einen Export.
+
+    Nur fuer synchronen Code: dazwischen laeuft sonst die Oberflaeche in der
+    fremden Sprache weiter.
+
+    Args:
+        lang:
+            Sprachkuerzel. Leer behaelt die geladene Sprache.
+    """
+    before = _current_lang
+    if not lang or lang == before:
+        yield
+        return
+    load_locale(lang)
+    try:
+        yield
+    finally:
+        load_locale(before)
 
 
 def current_language() -> str:

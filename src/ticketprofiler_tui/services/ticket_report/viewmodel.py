@@ -12,9 +12,10 @@ nichts geschaetzt und niemand bewertet - keine Personen-Kennzahlen.
 from __future__ import annotations
 
 import datetime as dt
-import re
 from dataclasses import dataclass, field
 from typing import Any
+
+from ticketprofiler_tui.i18n import format_number, t
 
 from . import lifecycle
 from .lifecycle import Lifecycle, humanize
@@ -42,12 +43,24 @@ STATUS_TONE = {
     "livesetzen": "done",
     "schließen": "done",
     "geschlossen": "done",
+    "open": "wait",
+    "to do": "wait",
+    "selected for development": "wait",
+    "ready for development": "wait",
+    "in progress": "work",
+    "in development": "work",
+    "in review": "work",
+    "code review": "work",
+    "in testing": "work",
+    "done": "done",
+    "closed": "done",
+    "resolved": "done",
 }
 
 # Status, in denen tatsaechlich am Ticket gearbeitet wird. Alles andere gilt
 # als Warten. Diese Zuordnung ist eine Setzung und wird im Bericht offen
 # ausgewiesen - sie bestimmt die Flow-Effizienz.
-ACTIVE_STATUS = {"in arbeit", "im code review"}
+ACTIVE_STATUS = {"in arbeit", "im code review", "in progress", "in development", "in review", "code review"}
 
 # Ab dieser Liegezeit gilt eine Phase als auffaellig lang. Gerechnet in
 # ARBEITSTAGEN (netto), nicht in Kalendertagen - sonst schlaegt jedes
@@ -67,15 +80,11 @@ EVENT_TONE = {
     "field": "wait",
 }
 
-EVENT_KIND_LABEL = {
-    "created": "Anlage",
-    "status": "Statuswechsel",
-    "assignee": "Zuweisung",
-    "comment": "Kommentar",
-    "attachment": "Anhang",
-    "link": "Verknüpfung",
-    "field": "Feldänderung",
-}
+
+def kind_label(kind: str) -> str:
+    """Name einer Ereignisart in der Sprache des Berichts."""
+    return t(f"report.kind.{kind}")
+
 
 # Marker, die naeher als dieser Anteil der Achse beieinander liegen, teilen
 # sich einen Punkt - sonst ueberdecken sie sich gegenseitig.
@@ -274,9 +283,9 @@ def _marker_title(event: lifecycle.Event) -> str:
     if event.kind == "status":
         return event.text
     if event.kind == "created":
-        return "Ticket angelegt"
+        return t("report.created")
     if event.kind == "assignee":
-        return event.text.replace("Zuweisung: ", "")
+        return event.text
     return event.text
 
 
@@ -285,13 +294,13 @@ def _marker_label(event: lifecycle.Event, count: int) -> str:
     who = event.actor
     if event.kind == "status":
         # Der Zielstatus steht als eigener Chip darunter, hier nur der Name.
-        text = "Statuswechsel"
+        text = kind_label("status")
     elif event.kind == "assignee":
-        text = f"an {event.text.split(' -> ')[-1]}"
+        text = t("report.to", name=event.target or t("report.nobody"))
     elif event.kind == "created":
-        text = "angelegt"
+        text = t("report.created_short")
     else:
-        text = EVENT_KIND_LABEL.get(event.kind, event.kind)
+        text = kind_label(event.kind)
     suffix = f" +{count - 1}" if count > 1 else ""
     return f"{who}: {text}{suffix}"
 
@@ -320,7 +329,7 @@ def _build_markers(life: Lifecycle, start: dt.datetime, span: float) -> list[Mar
         bullets = []
         for item in members:
             stamp = f"{item.when:%H:%M}"
-            entry = f"{stamp} - {EVENT_KIND_LABEL.get(item.kind, item.kind)}: {item.text}"
+            entry = f"{stamp} - {kind_label(item.kind)}: {item.text}"
             if item.detail:
                 entry += f" - {item.detail}"
             bullets.append(entry)
@@ -328,7 +337,7 @@ def _build_markers(life: Lifecycle, start: dt.datetime, span: float) -> list[Mar
         # Ein Statuswechsel in der Gruppe bestimmt Form und Farbe des
         # Markers - der Wechsel ist das Gelenk, alles andere Aktivitaet.
         is_status = lead_event.kind == "status"
-        target = lead_event.text.split(" -> ")[-1] if is_status else ""
+        target = lead_event.target if is_status else ""
         tone = _tone_for_status(target) if is_status else EVENT_TONE.get(lead_event.kind, "wait")
 
         markers.append(
@@ -340,7 +349,7 @@ def _build_markers(life: Lifecycle, start: dt.datetime, span: float) -> list[Mar
                 tone=tone,
                 is_status=is_status,
                 status_target=target,
-                kind=EVENT_KIND_LABEL.get(lead_event.kind, lead_event.kind),
+                kind=kind_label(lead_event.kind),
                 title=_marker_title(lead_event),
                 lead=lead_event.detail or "",
                 bullets=bullets,
@@ -406,7 +415,7 @@ def _build_people(life: Lifecycle) -> list[Person]:
         people.append(
             Person(
                 name=actor.name,
-                roles=", ".join(sorted(actor.roles)),
+                roles=", ".join(sorted(t(f"report.role.{role}") for role in actor.roles)),
                 owner_pct=owner_pct,
                 owner_text=humanize(span) if span else "-",
                 action_pct=action_pct,
@@ -436,9 +445,7 @@ def _count_in_phases(life: Lifecycle, segments: list[Segment], end: dt.datetime)
             if event.kind == "comment":
                 segment.comments += 1
             elif event.kind == "attachment":
-                # Ein gebuendeltes Ereignis traegt die Anzahl im Text.
-                match = re.match(r"(\d+) Anh", event.text)
-                segment.attachments += int(match.group(1)) if match else 1
+                segment.attachments += event.count
 
 
 def _first_reaction(life: Lifecycle) -> lifecycle.Event | None:
@@ -452,11 +459,7 @@ def _first_reaction(life: Lifecycle) -> lifecycle.Event | None:
 def _first_pickup(life: Lifecycle) -> lifecycle.Event | None:
     """Findet die erste echte Zuweisung an eine Person."""
     return next(
-        (
-            event
-            for event in life.events
-            if event.kind == "assignee" and event.text.split(" -> ")[-1] not in ("", "(niemand)")
-        ),
+        (event for event in life.events if event.kind == "assignee" and event.target),
         None,
     )
 
@@ -474,7 +477,7 @@ def _scope_changes(life: Lifecycle, segments: list[Segment]) -> list[lifecycle.E
     return [
         event
         for event in life.events
-        if event.kind == "field" and event.when > started and any(f"'{name}'" in event.text for name in SCOPE_FIELDS)
+        if event.kind == "field" and event.when > started and event.field_name in SCOPE_FIELDS
     ]
 
 
@@ -484,17 +487,18 @@ def _build_metrics(life: Lifecycle, segments: list[Segment], start: dt.datetime,
 
     total = sum(segment.gross_seconds for segment in segments)
     active = sum(segment.gross_seconds for segment in segments if segment.active)
-    active_names = [segment.status for segment in segments if segment.active]
     if total:
         share = active / total * 100
+        names = sorted({segment.status for segment in segments if segment.active})
         metrics.append(
             Metric(
-                label="Flow-Effizienz",
+                label=t("report.metric.flow"),
                 value=f"{share:.0f} %",
-                note=(
-                    f"{humanize_seconds(active)} in einem arbeitenden Status, "
-                    f"{humanize_seconds(total)} insgesamt. Als Arbeit gezählt: "
-                    f"{', '.join(sorted(set(active_names))) or 'kein Status'}."
+                note=t(
+                    "report.metric.flow_note",
+                    active=humanize_seconds(active),
+                    total=humanize_seconds(total),
+                    names=", ".join(names) or t("report.metric.no_status"),
                 ),
                 tone="work" if share < 50 else "done",
             )
@@ -502,23 +506,25 @@ def _build_metrics(life: Lifecycle, segments: list[Segment], start: dt.datetime,
 
     reaction = _first_reaction(life)
     if reaction:
-        gross = (reaction.when - start).total_seconds()
         metrics.append(
             Metric(
-                label="Erste Reaktion",
-                value=humanize_seconds(gross),
-                note=(
-                    f"{humanize_seconds(business_seconds(start, reaction.when))} Arbeitszeit. "
-                    f"{reaction.actor} am {reaction.when:%d.%m.%Y %H:%M} - {reaction.text}."
+                label=t("report.metric.reaction"),
+                value=humanize_seconds((reaction.when - start).total_seconds()),
+                note=t(
+                    "report.metric.reaction_note",
+                    work=humanize_seconds(business_seconds(start, reaction.when)),
+                    actor=reaction.actor,
+                    when=_stamp(reaction.when),
+                    event=reaction.text,
                 ),
             )
         )
     else:
         metrics.append(
             Metric(
-                label="Erste Reaktion",
-                value="keine",
-                note=f"Bisher hat niemand ausser {life.reporter} etwas am Ticket getan.",
+                label=t("report.metric.reaction"),
+                value=t("report.metric.none"),
+                note=t("report.metric.reaction_none", name=life.reporter),
                 tone="warn",
             )
         )
@@ -527,33 +533,38 @@ def _build_metrics(life: Lifecycle, segments: list[Segment], start: dt.datetime,
     if pickup:
         metrics.append(
             Metric(
-                label="Aufgreifzeit",
+                label=t("report.metric.pickup"),
                 value=humanize_seconds((pickup.when - start).total_seconds()),
-                note=(
-                    f"{humanize_seconds(business_seconds(start, pickup.when))} Arbeitszeit bis zur "
-                    f"ersten Zuweisung ({pickup.text.replace('Zuweisung: ', '')}, "
-                    f"{pickup.when:%d.%m.%Y %H:%M})."
+                note=t(
+                    "report.metric.pickup_note",
+                    work=humanize_seconds(business_seconds(start, pickup.when)),
+                    event=pickup.text,
+                    when=_stamp(pickup.when),
                 ),
             )
         )
     else:
         metrics.append(
-            Metric(label="Aufgreifzeit", value="offen", note="Das Ticket wurde nie zugewiesen.", tone="warn")
+            Metric(
+                label=t("report.metric.pickup"),
+                value=t("report.metric.open"),
+                note=t("report.metric.pickup_none"),
+                tone="warn",
+            )
         )
 
-    seen: dict[str, int] = {}
+    visits: dict[str, int] = {}
     for segment in segments:
-        seen[segment.status] = seen.get(segment.status, 0) + 1
-    loops = {status: count - 1 for status, count in seen.items() if count > 1}
-    loop_total = sum(loops.values())
+        visits[segment.status] = visits.get(segment.status, 0) + 1
+    repeated = {status: count for status, count in visits.items() if count > 1}
+    loop_total = sum(count - 1 for count in repeated.values())
     metrics.append(
         Metric(
-            label="Rework-Schleifen",
+            label=t("report.metric.rework"),
             value=str(loop_total),
             note=(
-                ", ".join(f"{status} {count + 1}x betreten" for status, count in loops.items())
-                if loops
-                else "Kein Status wurde ein zweites Mal betreten - das Ticket lief geradeaus durch."
+                ", ".join(t("report.metric.visits", status=status, count=count) for status, count in repeated.items())
+                or t("report.metric.rework_none")
             ),
             tone="warn" if loop_total else "done",
         )
@@ -562,16 +573,14 @@ def _build_metrics(life: Lifecycle, segments: list[Segment], start: dt.datetime,
     scope = _scope_changes(life, segments)
     metrics.append(
         Metric(
-            label="Auftragsänderungen",
+            label=t("report.metric.scope"),
             value=str(len(scope)),
             note=(
                 "; ".join(
-                    f"{event.text.replace('Feld ', '').replace(' geaendert', '')} durch "
-                    f"{event.actor} am {event.when:%d.%m. %H:%M}"
+                    t("report.metric.scope_item", field=event.field_name, actor=event.actor, when=_stamp(event.when))
                     for event in scope
                 )
-                if scope
-                else "Titel und Beschreibung blieben nach Arbeitsbeginn unverändert."
+                or t("report.metric.scope_none")
             ),
             tone="warn" if scope else "done",
         )
@@ -580,121 +589,85 @@ def _build_metrics(life: Lifecycle, segments: list[Segment], start: dt.datetime,
     return metrics
 
 
+def _stamp(when: dt.datetime) -> str:
+    """Zeitpunkt in der Schreibweise der Berichtssprache."""
+    return f"{when:{t('report.stamp_format')}}"
+
+
+def _until(end: dt.datetime | None) -> str:
+    """Ende einer Phase, oder der Hinweis, dass sie noch laeuft."""
+    return _stamp(end) if end else t("report.still_running")
+
+
 def _build_findings(life: Lifecycle, segments: list[Segment]) -> list[Finding]:
     """Leitet belegbare Beobachtungen ab - ohne Bewertung und ohne Raten."""
     findings: list[Finding] = []
 
+    def add(tone: str, key: str, **values: object) -> None:
+        title = t(f"report.finding.{key}", **values)
+        findings.append(Finding(tone=tone, title=title, text=t(f"report.finding.{key}_text", **values)))
+
     if segments:
         peak = max(segments, key=lambda item: item.gross_seconds)
         share = peak.net_seconds / peak.gross_seconds * 100 if peak.gross_seconds else 0
-        findings.append(
-            Finding(
-                tone="clock",
-                title=f"Längste Phase: {peak.status}",
-                text=(
-                    f"{peak.gross} nach Kalenderzeit, davon {peak.net} innerhalb der Arbeitszeit "
-                    f"(Mo-Fr, {WORK_START_HOUR}-{WORK_END_HOUR} Uhr) - {share:.0f} %. "
-                    f"Von {peak.start:%d.%m.%Y %H:%M} bis "
-                    + (f"{peak.end:%d.%m.%Y %H:%M}." if peak.end else "jetzt (läuft noch).")
-                ),
-            )
+        add(
+            "clock",
+            "longest",
+            status=peak.status,
+            gross=peak.gross,
+            net=peak.net,
+            start_hour=WORK_START_HOUR,
+            end_hour=WORK_END_HOUR,
+            share=f"{share:.0f}",
+            start=_stamp(peak.start),
+            end=_until(peak.end),
         )
 
     for segment in (s for s in segments if s.long):
-        findings.append(
-            Finding(
-                tone="warn",
-                title=f"Lange Liegezeit: {segment.status}",
-                text=(
-                    f"{segment.gross} nach Kalenderzeit, das sind {segment.workdays:.1f} Arbeitstage".replace(".", ",")
-                    + f" - ab {LONG_PHASE_WORKDAYS:.0f} gilt eine Phase hier als auffällig. "
-                    f"Von {segment.start:%d.%m.%Y %H:%M} bis "
-                    + (f"{segment.end:%d.%m.%Y %H:%M}." if segment.end else "jetzt (läuft noch).")
-                ),
-            )
+        add(
+            "warn",
+            "long",
+            status=segment.status,
+            gross=segment.gross,
+            workdays=format_number(segment.workdays, 1),
+            limit=f"{LONG_PHASE_WORKDAYS:.0f}",
+            start=_stamp(segment.start),
+            end=_until(segment.end),
         )
 
-    seen: dict[str, int] = {}
+    visits: dict[str, int] = {}
     for segment in segments:
-        seen[segment.status] = seen.get(segment.status, 0) + 1
-    loops = [status for status, count in seen.items() if count > 1]
+        visits[segment.status] = visits.get(segment.status, 0) + 1
+    loops = [status for status, count in visits.items() if count > 1]
     if loops:
-        findings.append(
-            Finding(
-                tone="warn",
-                title="Status mehrfach durchlaufen",
-                text=(
-                    f"{', '.join(loops)} wurde mehr als einmal betreten. Das Ticket ist an dieser "
-                    "Stelle in eine Schleife zurückgelaufen."
-                ),
-            )
-        )
+        add("warn", "loop", names=", ".join(loops))
 
-    clicked = [event for event in life.events if event.kind == "status" and "durchgeklickt" in event.detail]
-    for event in clicked:
-        findings.append(
-            Finding(
-                tone="mut",
-                title="Workflow nachgezogen",
-                text=(
-                    f"{event.actor} hat am {event.when:%d.%m.%Y %H:%M} mehrere Status in Folge "
-                    f"gesetzt ({event.detail}). Diese Zwischenstufen sind keine echten Phasen und "
-                    "zählen hier nicht als Liegezeit."
-                ),
-            )
-        )
+    for event in life.events:
+        if event.kind == "status" and event.clicked:
+            add("mut", "clicked", actor=event.actor, when=_stamp(event.when), detail=event.detail)
 
-    removed = [event for event in life.events if event.kind == "link" and "ENTFERNT" in event.text]
-    for event in removed:
-        findings.append(
-            Finding(
-                tone="warn",
-                title="Verknüpfung wieder entfernt",
-                text=(
-                    f"{event.actor} hat am {event.when:%d.%m.%Y %H:%M} eine Verknüpfung gelöst: "
-                    f"{event.text.replace('Verknuepfung ENTFERNT: ', '')}. Sie steht nur noch im "
-                    "Änderungsprotokoll, nicht mehr am Ticket."
-                ),
-            )
-        )
+    for event in life.events:
+        if event.kind == "link" and event.removed:
+            add("warn", "unlinked", actor=event.actor, when=_stamp(event.when), target=event.target)
 
     handovers = life.handovers()
     if handovers:
-        owners = " -> ".join(span.who for span in life.ownership)
-        findings.append(
-            Finding(
-                tone="pine",
-                title=f"{handovers} Übergaben",
-                text=f"Der Bearbeiter wechselte: {owners}.",
-            )
-        )
+        add("pine", "handovers", count=handovers, owners=" -> ".join(span.who for span in life.ownership))
 
     silence = life.longest_silence()
     if silence:
         when, gap = silence
         net = business_seconds(when, when + gap)
-        findings.append(
-            Finding(
-                tone="mut",
-                title="Längste Pause ohne Ereignis",
-                text=(
-                    f"{humanize(gap)} ab {when:%d.%m.%Y %H:%M}, davon {humanize_seconds(net)} "
-                    "innerhalb der Arbeitszeit."
-                ),
-            )
-        )
+        add("mut", "silence", gap=humanize(gap), when=_stamp(when), work=humanize_seconds(net))
 
     last_comment = next((event for event in reversed(life.events) if event.kind == "comment"), None)
     if last_comment and "?" in last_comment.detail:
-        findings.append(
-            Finding(
-                tone="warn",
-                title="Letzter Kommentar enthält eine Frage",
-                text=(
-                    f"{last_comment.actor} am {last_comment.when:%d.%m.%Y %H:%M}: "
-                    f'"{last_comment.detail[:150]}" - danach kam kein weiterer Kommentar.'
-                ),
-            )
+        add(
+            "warn",
+            "question",
+            actor=last_comment.actor,
+            when=_stamp(last_comment.when),
+            quote=last_comment.detail[:150],
         )
 
     return findings
@@ -746,12 +719,12 @@ def build(
     peak = max(segments, key=lambda item: item.gross_seconds) if segments else None
 
     stats = [
-        ("Laufzeit", humanize_seconds(gross_total)),
-        ("davon Arbeitszeit", humanize_seconds(net_total)),
-        ("Ereignisse", str(len(life.events))),
-        ("Beteiligte", str(len(people))),
-        ("Übergaben", str(life.handovers())),
-        ("Längste Phase", f"{peak.status} ({peak.gross})" if peak else "-"),
+        (t("report.stat.age"), humanize_seconds(gross_total)),
+        (t("report.stat.work"), humanize_seconds(net_total)),
+        (t("report.stat.events"), str(len(life.events))),
+        (t("report.stat.people"), str(len(people))),
+        (t("report.stat.handovers"), str(life.handovers())),
+        (t("report.stat.longest"), f"{peak.status} ({peak.gross})" if peak else "-"),
     ]
 
     offhours = [
@@ -795,5 +768,5 @@ def build(
         related=related,
         findings=findings,
         offhours=offhours,
-        generated=f"{now:%d.%m.%Y %H:%M}",
+        generated=_stamp(now),
     )

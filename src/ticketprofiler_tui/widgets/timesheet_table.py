@@ -326,6 +326,9 @@ class TimesheetTable(Vertical):
 
         missing_days: Liste von (Datum, Grund) fuer Luecken/Feiertage.
         """
+        # Derselbe Monat neu geladen: die Zeile behalten, an der gearbeitet wird.
+        same = self._timesheet is not None and self._timesheet.date_from == timesheet.date_from
+        keep = self.current_date() if same else None
         self._timesheet = timesheet
         self._missing_days = list(missing_days or [])
         self._sync_visible_columns()
@@ -334,7 +337,10 @@ class TimesheetTable(Vertical):
         # hat - bei vollen Monaten findet man "heute" sonst nur durch Scrollen.
         # Nach dem Refresh deferren, sonst nutzt move_cursor stale Layout-
         # Dimensionen und scrollt auf Position 0 (clear()+rebuild-Stolperstein).
-        self.call_after_refresh(self._focus_today)
+        if keep is not None:
+            self.call_after_refresh(self._focus_date, keep)
+        else:
+            self.call_after_refresh(self._focus_today)
 
     def _focus_today(self) -> None:
         """Setzt den Cursor auf die erste Zeile des heutigen Tages.
@@ -356,6 +362,34 @@ class TimesheetTable(Vertical):
                     return
         except Exception:
             return
+
+    def next_gap(self) -> date | None:
+        """Setzt den Cursor auf die naechste Luecke hinter der aktuellen Zeile, am Ende von vorn.
+
+        Returns:
+            Das Datum der Luecke, None wenn es keine gibt.
+        """
+        table = self.query_one("#timesheet-data", DataTable)
+        gaps = {day for day, reason in self._missing_days if "\u2014" in reason}
+        rows = [
+            index
+            for index, row in enumerate(table.ordered_rows)
+            if self._row_dates.get(str(row.key.value)) in gaps and str(row.key.value) not in self._row_entries
+        ]
+        if not rows:
+            return None
+        target = next((index for index in rows if index > table.cursor_row), rows[0])
+        table.move_cursor(row=target, animate=False)
+        table.focus()
+        return self.current_date()
+
+    def _focus_date(self, day: date) -> None:
+        """Setzt den Cursor auf die erste Zeile eines Tages."""
+        table = self.query_one("#timesheet-data", DataTable)
+        for index, row in enumerate(table.ordered_rows):
+            if self._row_dates.get(str(row.key.value)) == day:
+                table.move_cursor(row=index, animate=False)
+                return
 
     def set_work_context(self, hours_per_day: float, jira_host: str) -> None:
         """Uebernimmt Soll je Tag und Jira-Adresse, sichtbar ab dem naechsten Laden."""

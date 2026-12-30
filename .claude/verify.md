@@ -11,3 +11,4 @@
   auf den ersten Reiter zurück.
 - **Falle:** `load_locale()` vor der App aufrufen, sonst stehen Schlüssel statt Texte da.
 - **Größen:** immer auch 80x24 ansehen.
+- Schlüsselspeicher: `TICKETPROFILER_NO_KEYRING=1` setzen, er hängt am Benutzer und nicht am umgebogenen Home.

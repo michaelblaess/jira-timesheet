@@ -18,6 +18,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
+from ticketprofiler_tui.i18n import t
+
 from .team import TeamMember
 from .ticket_board import BoardConfig, Ticket, check_account_id, key_sort_value, to_ticket
 
@@ -151,9 +153,6 @@ def _newest_first(ticket: Ticket) -> tuple[float, tuple[str, int, str]]:
     return (-stamp, (project, -number, raw))
 
 
-_WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
-
-
 def created_label(created: dt.datetime | None, today: dt.date) -> str:
     """Anlagezeitpunkt in Leseform: "heute 08:14", "gestern 16:02", "Fr 19.09. 10:30".
 
@@ -171,10 +170,10 @@ def created_label(created: dt.datetime | None, today: dt.date) -> str:
     day = created.date()
     clock = f"{created:%H:%M}"
     if day == today:
-        return f"heute {clock}"
+        return f"{t('new.today')} {clock}"
     if day == today - dt.timedelta(days=1):
-        return f"gestern {clock}"
-    return f"{_WEEKDAYS[day.weekday()]} {day:%d.%m.} {clock}"
+        return f"{t('new.yesterday')} {clock}"
+    return f"{t(f'weekday.{day.weekday()}')} {day:%d.%m.} {clock}"
 
 
 def visible_tickets(tickets: Iterable[Ticket], member: str, since: dt.date) -> list[Ticket]:

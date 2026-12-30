@@ -53,10 +53,21 @@ def isolierte_ablage(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pyte
     """
     import json
 
+    # Der Schluesselspeicher gehoert dem Benutzer, nicht dem Benutzerverzeichnis -
+    # umgebogene Pfade schuetzen ihn nicht.
+    monkeypatch.setenv("TICKETPROFILER_NO_KEYRING", "1")
+
     from textual_widgets import DISCLAIMER_VERSION
 
+    from ticketprofiler_tui.i18n import load_locale
     from ticketprofiler_tui.models.settings import Settings
     from ticketprofiler_tui.services import cache_service, manual_entry_service
+
+    # Ohne Sprachpaket liefert t() die Schluessel, und Tests, die die Sprache
+    # wechseln, wirkten auf alle folgenden.
+    load_locale("de")
+    monkeypatch.setattr(Settings, "_store", None)
+    monkeypatch.setattr(Settings, "_unreadable", set())
 
     ablage = tmp_path_factory.mktemp("ticketprofiler-tui-home")
     monkeypatch.setattr(Settings, "SETTINGS_DIR", ablage)

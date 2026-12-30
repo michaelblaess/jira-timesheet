@@ -62,6 +62,9 @@ CLASSIC: dict[str, KeyBinding] = {
     "prev_month": KeyBinding(("comma",), show=False),
     "next_month": KeyBinding(("full_stop",), show=False),
     "current_month": KeyBinding(("0",), show=False),
+    "next_gap": KeyBinding(("n", "N")),
+    "duplicate_manual": KeyBinding(("ctrl+d",), show=False),
+    "profiles": KeyBinding(("w", "W")),
     # Uebersicht der Belegung. "?" ist hier frei und in Terminals die
     # gelaeufige Taste dafuer - im Footer waere sie nur Ballast.
     "keymap_overview": KeyBinding(("question_mark",), show=False),
@@ -89,6 +92,9 @@ LABEL_KEYS: dict[str, str] = {
     "prev_month": "binding.month",
     "next_month": "binding.month",
     "current_month": "binding.current_month",
+    "next_gap": "binding.next_gap",
+    "duplicate_manual": "binding.duplicate_manual",
+    "profiles": "binding.profiles",
     "keymap_overview": "binding.keymap_overview",
 }
 """Aktion auf den i18n-Schluessel ihrer Footer-Beschriftung."""
@@ -108,6 +114,8 @@ TOOLTIP_KEYS: dict[str, str] = {
     "manual_entry": "tooltip.manual_entry",
     "forecast": "tooltip.forecast",
     "delete_manual": "tooltip.delete_manual",
+    "next_gap": "tooltip.next_gap",
+    "profiles": "tooltip.profiles",
     "reload_board": "tooltip.tickets",
     "keymap_overview": "tooltip.keymap_overview",
 }

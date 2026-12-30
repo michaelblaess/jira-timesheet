@@ -16,6 +16,8 @@ import pathlib
 import re
 from html import escape
 
+from ticketprofiler_tui.i18n import current_language, format_number, t
+
 from .style import CSS
 from .viewmodel import Marker, Report, Segment
 
@@ -79,7 +81,7 @@ def masthead(report: Report) -> str:
     )
     return (
         '<div class="mast"><div class="mrow">'
-        f'<div><p class="eyebrow">Ticket-Lebenszyklus</p><h1>{e(report.summary)}</h1></div>'
+        f'<div><p class="eyebrow">{e(t("report.title"))}</p><h1>{e(report.summary)}</h1></div>'
         f'<div class="idbox"><span class="idtag">'
         f'<a class="jlink" href="{e(report.url)}" target="_blank">{e(report.key)}</a>'
         f"  ·  {e(report.issue_type)}</span>"
@@ -102,7 +104,7 @@ def _marker(marker: Marker) -> str:
     label = ""
     if marker.show_label:
         chip = f'<div><span class="chip">{e(marker.status_target)}</span></div>' if marker.is_status else ""
-        text = f'<div class="clk">{marker.when:%d.%m. %H:%M}</div><div class="lab">{e(marker.label)}</div>'
+        text = f'<div class="clk">{marker.when:{t("report.short_stamp_format")}}</div><div class="lab">{e(marker.label)}</div>'
         label = text + chip if marker.above else chip + text
 
     # Ueber der Achse: Beschriftung, Stiel, Punkt. Darunter gespiegelt.
@@ -184,7 +186,7 @@ def detail_card(marker: Marker | None) -> str:
     if None is marker:
         return (
             f'<div class="panel" id="detailbox" style="{_tone("mut")}">'
-            '<p class="hint">Punkt auf der Zeitachse anklicken</p></div>'
+            f'<p class="hint">{e(t("report.click_marker"))}</p></div>'
         )
     lead = f'<p class="lead" style="margin-bottom:10px">{e(marker.lead)}</p>' if marker.lead else ""
     items = "".join(f"<li>{e(text)}</li>" for text in marker.bullets)
@@ -192,7 +194,7 @@ def detail_card(marker: Marker | None) -> str:
     return (
         f'<div class="panel" id="detailbox" style="{_tone(marker.tone)}">'
         f'<div class="phd"><span class="badge">{e(marker.kind)} · '
-        f"{marker.when:%d.%m.%Y %H:%M}</span>"
+        f"{marker.when:{t('report.stamp_format')}}</span>"
         f'<h3>{e(marker.title)}</h3><p class="lead">{e(marker.actor)}</p></div>'
         f'<div class="pbody">{lead}{body}</div></div>'
     )
@@ -220,27 +222,23 @@ def people_ledger(report: Report, mode: str = "owner") -> str:
     for person in ordered:
         pct = person.owner_pct if mode == "owner" else person.action_pct
         detail = (
-            (f"{person.owner_text} zugewiesen" if person.owner_pct else "nie zugewiesen")
+            (t("report.assigned", duration=person.owner_text) if person.owner_pct else t("report.never_assigned"))
             if mode == "owner"
-            else f"{person.comments} Kommentare, {person.changes} Änderungen"
+            else t("report.actions", comments=person.comments, changes=person.changes)
         )
-        badge = '<span class="hb">aktuell</span>' if person.is_current else ""
-        value = f"{pct:.1f}".replace(".", ",")
+        badge = f'<span class="hb">{e(t("report.current"))}</span>' if person.is_current else ""
+        value = format_number(pct, 1)
         rows.append(
             f'<div class="lrow" style="{_tone("clock" if person.is_current else "pine")}">'
             f'<span class="lsw"></span><div class="ltxt">'
             f'<span class="llab">{e(person.name)}</span>'
-            f'<span class="lnm">{e(detail)} · aktiv {e(person.first)} - {e(person.last)}</span>'
+            f'<span class="lnm">{e(detail)} · {e(t("report.active"))} {e(person.first)} - {e(person.last)}</span>'
             f'<div class="lbar"><span style="width:{pct:.1f}%"></span></div></div>'
             f'<span class="lpct">{value} %</span>{badge}</div>'
         )
 
     other = "action" if mode == "owner" else "owner"
-    label = (
-        "Ansicht: Besitzzeit  (umschalten auf Aktionen)"
-        if mode == "owner"
-        else "Ansicht: Aktionen  (umschalten auf Besitzzeit)"
-    )
+    label = t("report.view_owner") if mode == "owner" else t("report.view_action")
     active = " act" if mode == "action" else ""
     return (
         f'<button class="toggle{active}" data-mode="{other}">{e(label)}</button><div class="led">{"".join(rows)}</div>'
@@ -251,9 +249,16 @@ def _density(segment: Segment) -> str:
     """Beschreibt, wie viel in einer Phase geschrieben und belegt wurde."""
     parts = []
     if segment.comments:
-        parts.append(f"{segment.comments} Kommentar" + ("e" if segment.comments > 1 else ""))
+        parts.append(
+            t("report.comment_one" if segment.comments == 1 else "report.comment_many", count=segment.comments)
+        )
     if segment.attachments:
-        parts.append(f"{segment.attachments} Anhang" if segment.attachments == 1 else f"{segment.attachments} Anhänge")
+        parts.append(
+            t(
+                "report.attachment_one" if segment.attachments == 1 else "report.attachment_many",
+                count=segment.attachments,
+            )
+        )
     return " · ".join(parts)
 
 
@@ -276,8 +281,8 @@ def duration_bars(report: Report) -> str:
             f'<span style="font-weight:700">{e(segment.net)}</span></span></div>'
         )
     legend = (
-        '<div class="legend"><span class="g"><span></span>Kalenderzeit</span>'
-        '<span class="n"><span></span>davon Arbeitszeit</span></div>'
+        f'<div class="legend"><span class="g"><span></span>{e(t("report.calendar_time"))}</span>'
+        f'<span class="n"><span></span>{e(t("report.stat.work"))}</span></div>'
     )
     return f'{legend}<div class="dur">{"".join(rows)}</div>'
 
@@ -334,32 +339,29 @@ def build_html(report: Report) -> str:
     body = (
         masthead(report)
         + _section(
-            "Chronologie",
+            t("report.section.timeline"),
             rail(report) + '<button class="toggle" style="margin-top:12px" data-off="1" '
-            'data-label-on="Arbeitsfreie Zeit einblenden (Mo-Fr, 8-18 Uhr)" '
-            'data-label-off="Arbeitsfreie Zeit ausblenden">'
-            "Arbeitsfreie Zeit einblenden (Mo-Fr, 8-18 Uhr)</button>",
-            "Zeitachse massstabsgetreu · ×N = Ereignisse an diesem Punkt · Punkt anklicken zeigt sie einzeln",
+            f'data-label-on="{e(t("report.off_show"))}" data-label-off="{e(t("report.off_hide"))}">'
+            f"{e(t('report.off_show'))}</button>",
+            t("report.section.timeline_note"),
         )
-        + _section("Kennzahlen", metric_cards(report), "Arbeitszeit = Mo-Fr, 8-18 Uhr")
+        + _section(t("report.section.metrics"), metric_cards(report), t("report.section.metrics_note"))
         + '<div class="grid"><div>'
-        + _section("Detail", detail_card(None))
-        + _section("Befunde", findings_cards(report), "automatisch abgeleitet, jeder mit Beleg")
+        + _section(t("report.section.detail"), detail_card(None))
+        + _section(t("report.section.findings"), findings_cards(report), t("report.section.findings_note"))
         + "</div><div>"
-        + _section("Beteiligte", f'<div id="peoplebox">{ledgers["owner"]}</div>')
-        + _section("Liegezeit je Status", duration_bars(report))
-        + _section("Verwandte Tickets", related_cards(report))
+        + _section(t("report.section.people"), f'<div id="peoplebox">{ledgers["owner"]}</div>')
+        + _section(t("report.section.durations"), duration_bars(report))
+        + _section(t("report.section.related"), related_cards(report))
         + "</div></div>"
-        + f'<p class="foot">{e(report.key)} · Stand {e(report.generated)} · '
-        "Quelle: Jira-Änderungsprotokoll und Kommentare · "
-        "erstellt mit TicketProfiler · INTERN</p>"
+        + f'<p class="foot">{e(report.key)} · {e(t("report.footer", when=report.generated))}</p>'
     )
 
     css = re.sub(r"\s+", " ", CSS).strip()
     return (
-        '<!doctype html><html lang="de"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="{current_language()}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{e(report.key)} - Lebenszyklus</title>"
+        f"<title>{e(report.key)} - {e(t('report.title'))}</title>"
         f"<style>{css}</style></head><body>{body}"
         f"<script>{runtime}</script></body></html>"
     )

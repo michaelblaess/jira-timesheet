@@ -13,6 +13,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from ticketprofiler_tui.i18n import t
 from ticketprofiler_tui.models.export_column import (
     CATEGORY_KEY,
     DESCRIPTION_KEY,
@@ -21,11 +22,10 @@ from ticketprofiler_tui.models.export_column import (
     columns_for,
     default_columns,
     excel_width,
+    heading,
 )
 from ticketprofiler_tui.models.export_format import EXCEL, suggested_name
 from ticketprofiler_tui.models.timesheet import Timesheet, TimesheetDay, WorklogEntry
-
-_WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 # Gesamtbreite, die die Tabelle anstrebt (Excel-Zeicheneinheiten). Die
 # Beschreibungs-Spalte fuellt auf, was die uebrigen Spalten uebrig lassen.
@@ -123,7 +123,7 @@ class ExcelExporter:
         ws = wb.active
         if ws is None:
             ws = wb.create_sheet()
-        ws.title = "Stundenzettel"
+        ws.title = t("export.title")
 
         self._setup_columns(ws)
         self._add_logo(ws)
@@ -157,7 +157,7 @@ class ExcelExporter:
         if key == "week":
             return entry.date.isocalendar()[1] if is_first else None
         if key == "weekday":
-            return _WEEKDAYS[entry.date.weekday()] if is_first else None
+            return t(f"weekday.{entry.date.weekday()}") if is_first else None
         if key == "date":
             return entry.date if is_first else None
         if key == "ticket":
@@ -217,20 +217,20 @@ class ExcelExporter:
         if sum_label_col > title_col:
             ws.merge_cells(start_row=3, start_column=title_col, end_row=3, end_column=sum_label_col)
         cell_title = ws.cell(row=3, column=title_col)
-        cell_title.value = "Stundenzettel"
+        cell_title.value = t("export.title")
         cell_title.font = font_title
 
-        ws.cell(row=5, column=1).value = "Entwickler"
+        ws.cell(row=5, column=1).value = t("export.developer")
         ws.cell(row=5, column=1).font = font_label
         _set_value(ws.cell(row=5, column=title_col), ts.developer)
         ws.cell(row=5, column=title_col).font = font_normal
 
-        ws.cell(row=6, column=1).value = "Zeitraum"
+        ws.cell(row=6, column=1).value = t("export.period")
         ws.cell(row=6, column=1).font = font_label
         ws.cell(row=6, column=title_col).value = f"{ts.date_from:%d.%m.%Y} - {ts.date_to:%d.%m.%Y}"
         ws.cell(row=6, column=title_col).font = font_normal
 
-        ws.cell(row=6, column=sum_label_col).value = "Gesamt (h)"
+        ws.cell(row=6, column=sum_label_col).value = f"{t('export.total')} (h)"
         ws.cell(row=6, column=sum_label_col).font = font_label
         total_cell = ws.cell(row=6, column=sum_value_col)
         total_cell.value = ts.total_hours
@@ -238,7 +238,7 @@ class ExcelExporter:
         total_cell.number_format = "0.00"
 
         if target_hours > 0:
-            ws.cell(row=7, column=sum_label_col).value = "Soll (h)"
+            ws.cell(row=7, column=sum_label_col).value = f"{t('export.target')} (h)"
             ws.cell(row=7, column=sum_label_col).font = font_normal
             target_cell = ws.cell(row=7, column=sum_value_col)
             target_cell.value = target_hours
@@ -253,7 +253,7 @@ class ExcelExporter:
 
         for col_idx, column in enumerate(self._columns, 1):
             cell = ws.cell(row=9, column=col_idx)
-            _set_value(cell, column.label)
+            _set_value(cell, heading(column))
             cell.fill = header_fill
             cell.font = header_font
             cell.alignment = header_align
@@ -295,7 +295,7 @@ class ExcelExporter:
 
         values: dict[str, _CellValue] = {
             "week": d.isocalendar()[1],
-            "weekday": _WEEKDAYS[d.weekday()],
+            "weekday": t(f"weekday.{d.weekday()}"),
             "date": d,
             DESCRIPTION_KEY: reason,
             "day_hours": 0,
@@ -366,11 +366,11 @@ class ExcelExporter:
         label_col = min(4, self._column_count)
         text_col = min(5, self._column_count)
 
-        ws.cell(row=footer_row, column=label_col).value = "bestätigt am:"
+        ws.cell(row=footer_row, column=label_col).value = t("export.confirmed")
         ws.cell(row=footer_row, column=label_col).font = font_normal
 
         if text_col > label_col:
-            ws.cell(row=footer_row, column=text_col).value = "Projektleiter (Blockschrift, Unterschrift)"
+            ws.cell(row=footer_row, column=text_col).value = t("export.signature")
             ws.cell(row=footer_row, column=text_col).font = font_normal
 
         for col in range(label_col, self._column_count + 1):

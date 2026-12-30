@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -64,6 +65,8 @@ class ManualEntryService:
     """
 
     db_path: Path = DB_FILE
+    # Kennung des Jira-Zugangs. Jeder sieht nur seine eigenen Zeiten.
+    profile: str = ""
     _conn: sqlite3.Connection | None = field(default=None, init=False, repr=False)
 
     # --- Verbindung -------------------------------------------------
@@ -124,7 +127,8 @@ class ManualEntryService:
                 category    TEXT NOT NULL DEFAULT '',
                 hours       REAL NOT NULL DEFAULT 0,
                 created_at  TEXT NOT NULL DEFAULT '',
-                updated_at  TEXT NOT NULL DEFAULT ''
+                updated_at  TEXT NOT NULL DEFAULT '',
+                profile     TEXT NOT NULL DEFAULT ''
             )
             """
         )
@@ -137,6 +141,7 @@ class ManualEntryService:
             ("category", "ALTER TABLE manual_entries ADD COLUMN category TEXT NOT NULL DEFAULT ''"),
             ("created_at", "ALTER TABLE manual_entries ADD COLUMN created_at TEXT NOT NULL DEFAULT ''"),
             ("updated_at", "ALTER TABLE manual_entries ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''"),
+            ("profile", "ALTER TABLE manual_entries ADD COLUMN profile TEXT NOT NULL DEFAULT ''"),
         ):
             if column not in existing:
                 conn.execute(ddl)
@@ -152,10 +157,10 @@ class ManualEntryService:
                 """
                 SELECT id, entry_date, ticket, summary, customer, category, hours, created_at, updated_at
                 FROM manual_entries
-                WHERE entry_date BETWEEN ? AND ?
+                WHERE entry_date BETWEEN ? AND ? AND profile = ?
                 ORDER BY entry_date, ticket, id
                 """,
-                (date_from.isoformat(), date_to.isoformat()),
+                (date_from.isoformat(), date_to.isoformat(), self.profile),
             )
             return [self._row_to_entry(row) for row in cursor]
         except (sqlite3.Error, ValueError) as exc:
@@ -194,7 +199,8 @@ class ManualEntryService:
         """Alle in der Datenbank vorkommenden Kunden, alphabetisch."""
         try:
             cursor = self.connect().execute(
-                "SELECT DISTINCT customer FROM manual_entries WHERE customer <> '' ORDER BY customer"
+                "SELECT DISTINCT customer FROM manual_entries WHERE customer <> '' AND profile = ? ORDER BY customer",
+                (self.profile,),
             )
             return [str(row[0]) for row in cursor]
         except sqlite3.Error as exc:
@@ -214,31 +220,49 @@ class ManualEntryService:
 
     def add(self, entry: ManualEntry) -> int:
         """Legt einen Eintrag an und liefert dessen Id (0 bei Fehler)."""
+        ids = self.add_many([entry])
+        return ids[0] if ids else 0
+
+    def add_many(self, entries: Sequence[ManualEntry]) -> list[int]:
+        """Legt mehrere Eintraege an - alle oder keinen.
+
+        Args:
+            entries:
+                Die neuen Eintraege.
+
+        Returns:
+            Die Ids in derselben Reihenfolge, leer bei einem Fehler.
+        """
         now = datetime.now().isoformat(timespec="seconds")
+        ids: list[int] = []
         try:
             conn = self.connect()
-            cursor = conn.execute(
-                """
-                INSERT INTO manual_entries
-                    (entry_date, ticket, summary, customer, category, hours, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    entry.entry_date.isoformat(),
-                    entry.ticket,
-                    entry.summary,
-                    entry.customer,
-                    entry.category,
-                    float(entry.hours),
-                    now,
-                    now,
-                ),
-            )
-            conn.commit()
+            # Als Kontext: bei einem Fehler wird alles zurueckgerollt.
+            with conn:
+                for entry in entries:
+                    cursor = conn.execute(
+                        """
+                        INSERT INTO manual_entries
+                            (entry_date, ticket, summary, customer, category, hours, created_at, updated_at, profile)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            entry.entry_date.isoformat(),
+                            entry.ticket,
+                            entry.summary,
+                            entry.customer,
+                            entry.category,
+                            float(entry.hours),
+                            now,
+                            now,
+                            self.profile,
+                        ),
+                    )
+                    ids.append(int(cursor.lastrowid or 0))
         except sqlite3.Error as exc:
-            logger.warning("Manueller Eintrag konnte nicht gespeichert werden: %s", exc)
-            return 0
-        return int(cursor.lastrowid or 0)
+            logger.warning("Manuelle Eintraege konnten nicht gespeichert werden: %s", exc)
+            return []
+        return ids
 
     def update(self, entry: ManualEntry) -> bool:
         """Aktualisiert einen Eintrag. False, wenn keine Zeile getroffen wurde."""
