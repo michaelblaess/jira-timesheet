@@ -45,7 +45,7 @@ def forecast_items(
     return items
 
 
-class SummaryPanel(StatusBar):  # type: ignore[misc]
+class SummaryPanel(StatusBar):
     """Einzeilige Kennzahlen: Soll/Ist/Differenz, Durchschnitt, Verdienst.
 
     Rahmen und Trenner kommen aus der StatusBar in textual-widgets - damit

@@ -15,7 +15,7 @@ from jira_timesheet.services.anonymizer import FAKE_EMAIL, FAKE_HOST
 _TOKEN_MASK = "●" * 20
 
 
-class ConfigPanel(InfoHeader):  # type: ignore[misc]
+class ConfigPanel(InfoHeader):
     """Info-Header mit Jira-Konfiguration und Zeitraum-Navigation.
 
     Klick auf die Pfeile am Zeitraum sendet ``MonthChanged``, ebenso ein
@@ -182,7 +182,7 @@ class ConfigPanel(InfoHeader):  # type: ignore[misc]
         # Klickbarer Link über ClickableLinksMixin der App, sobald gemountet.
         # Während __init__ ist self.app noch nicht erreichbar — dann plain.
         try:
-            return str(self.app.link_markup(host, host))
+            return str(self.app.link_markup(host, host))  # type: ignore[attr-defined]
         except Exception:
             return host
 

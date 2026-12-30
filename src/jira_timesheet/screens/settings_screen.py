@@ -9,6 +9,7 @@ from pathlib import Path
 from textual import on, work
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widget import Widget
 from textual.widgets import Button, Checkbox, Input, Label, Select, Static, TabPane
 from textual_widgets import BaseSettingsScreen
 from textual_widgets.keymap import KeymapStyle
@@ -103,7 +104,7 @@ def _category_key(label: str, taken: set[str]) -> str:
     return key
 
 
-class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
+class SettingsScreen(BaseSettingsScreen):
     """App-Settings-Dialog mit Tabs fuer Jira, Export und Berechnung.
 
     Erbt Look, Sprach-Tab und Save/Cancel-Leiste von BaseSettingsScreen.
@@ -705,7 +706,7 @@ class SettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
     async def _on_add_category(self) -> None:
         """Haengt einen leeren Block fuer eine neue Buchungsart an."""
         button = self.query_one("#btn-add-category", Button)
-        if button.parent is None:
+        if not isinstance(button.parent, Widget):
             return
         index = len(self._category_keys)
         self._category_keys.append(None)

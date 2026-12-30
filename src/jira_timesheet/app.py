@@ -136,7 +136,7 @@ def visible_missing_days(missing_days: list[tuple[date, str]], today: date) -> l
     return [(day, reason) for day, reason in missing_days if "\u2014" not in reason or day < today]
 
 
-class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  # type: ignore[misc]
+class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):
     """TUI fuer Jira Stundenzettel."""
 
     CSS_PATH = "app.tcss"
@@ -230,7 +230,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
         # einen Dialog - sie betreffen die Einstellungsdatei, nicht den Vorgang.
         # Beim Binden gibt es das LogPanel noch nicht, deshalb erst in on_mount.
         self._keymap_problems: tuple[KeymapProblem, ...] = ()
-        self._keymap: dict[str, KeyBinding] = {}
+        self._key_bindings: dict[str, KeyBinding] = {}
         self._apply_keymap()
 
     @property
@@ -272,7 +272,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
             Buchstaben gross. Leerer Text, wenn die Aktion keine Taste hat -
             dann steht in der Meldung nichts statt einer falschen Taste.
         """
-        binding = self._keymap.get(action)
+        binding = self._key_bindings.get(action)
         if binding is None:
             return ""
         taste = keymap.key_display(binding.keys[0])
@@ -289,7 +289,7 @@ class JiraTimesheetApp(CrashGuard, ClickableLinksMixin, LogRouter, App[None]):  
         """
         resolved = keymap.resolve(self._settings)
         self._keymap_problems = resolved.problems
-        self._keymap = dict(resolved.bindings)
+        self._key_bindings = dict(resolved.bindings)
 
         for action, binding in resolved.bindings.items():
             self._bindings.bind(

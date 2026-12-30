@@ -1142,13 +1142,13 @@ wheels = [
 
 [[package]]
 name = "textual-themes"
-version = "0.15.2"
-source = { git = "https://github.com/michaelblaess/textual-themes.git#4294681b0f37ed748a71987f9ed3911bab658342" }
+version = "0.15.3"
+source = { git = "https://github.com/michaelblaess/textual-themes.git#a4d283f8175ba8d08e122438f4aa4b570aea2533" }
 
 [[package]]
 name = "textual-widgets"
-version = "0.32.3"
-source = { git = "https://github.com/michaelblaess/textual-widgets.git#c9914689b0b3977b661db8694597cdc6b4a08fad" }
+version = "0.32.4"
+source = { git = "https://github.com/michaelblaess/textual-widgets.git#3b152caeb08d73dcec4cd3c9db53756aa9a521c0" }
 dependencies = [
     { name = "rich" },
     { name = "textual" },
