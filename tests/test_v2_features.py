@@ -131,6 +131,18 @@ def test_switching_the_vault_off_brings_the_token_back(vault: FakeVault) -> None
     assert vault.values == {}
 
 
+def test_the_log_never_shows_a_secret(
+    vault: FakeVault, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def refuse(service: str, username: str, password: str) -> None:
+        raise RuntimeError(f"abgelehnt: {password}")
+
+    monkeypatch.setattr(vault, "set_password", refuse)
+    Settings(jira_token="GEHEIM").save()
+    assert "RuntimeError" in caplog.text
+    assert "GEHEIM" not in caplog.text
+
+
 # --- Zugaenge ---------------------------------------------------------------
 
 

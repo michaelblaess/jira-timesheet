@@ -471,7 +471,7 @@ class Settings:
                 try:
                     holder[str(field_name)] = Settings.secret_store().read(name)
                 except SecretStoreError as exc:
-                    logger.warning("Schluesselspeicher nicht lesbar (%s): %s", name, exc)
+                    logger.warning("Schluesselspeicher nicht lesbar: %s", exc)
                     Settings._unreadable.add(name)
 
     @staticmethod
@@ -497,7 +497,7 @@ class Settings:
                 try:
                     store.write(name, value if use_keyring else "")
                 except SecretStoreError as exc:
-                    logger.warning("Schluesselspeicher nicht beschreibbar (%s): %s", name, exc)
+                    logger.warning("Schluesselspeicher nicht beschreibbar: %s", exc)
                     continue
                 if value and use_keyring:
                     holder[field_name] = ""

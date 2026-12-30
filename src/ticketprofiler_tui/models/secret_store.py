@@ -90,7 +90,9 @@ class SecretStore:
         try:
             value = self._backend.get_password(SERVICE, name) or ""
         except Exception as exc:
-            raise SecretStoreError(str(exc)) from exc
+            # Nur die Art des Fehlers: sein Text landet im Protokoll und koennte
+            # den Wert enthalten.
+            raise SecretStoreError(type(exc).__name__) from exc
         self._known[name] = value
         return value
 
@@ -110,5 +112,7 @@ class SecretStore:
         except SecretStoreError:
             raise
         except Exception as exc:
-            raise SecretStoreError(str(exc)) from exc
+            # Nur die Art des Fehlers: sein Text landet im Protokoll und koennte
+            # den Wert enthalten.
+            raise SecretStoreError(type(exc).__name__) from exc
         self._known[name] = value
